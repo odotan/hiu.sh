@@ -1,0 +1,136 @@
+# Outside libraries
+
+These folders are the same files the phrase-to-seed project uses, copied as they are.
+
+Every file in this folder is an exact, unmodified copy of a file from the
+published npm package named below. Nothing here was written for this project.
+HASHES.sha256 holds the SHA-256 of every file, so it can be checked with
+
+    cd external && sha256sum -c HASHES.sha256
+
+To compare with the official release, download the tarball, unpack it, and
+compare the files under package/ with the ones here (for example with sha256sum).
+VERIFY.md gives the steps, including how to tie each npm release back to its
+GitHub tag and commit.
+
+## @noble/hashes 1.4.0
+SHA-256, SHA-512, PBKDF2, HMAC, RIPEMD-160, Keccak.
+
+- Folder: external/noble-hashes-1.4.0/
+- Original repository: https://github.com/paulmillr/noble-hashes
+- Release tag: 1.4.0 (published to npm 2024-03-14)
+- Commit: 531daab72e8cef0dbaf2db134260c758a89a39ed
+- npm package: @noble/hashes@1.4.0
+- npm provenance: yes. The release was built by GitHub Actions (.github/workflows/publish-npm.yml) from tag 1.4.0, commit 531daab72e8cef0dbaf2db134260c758a89a39ed, and npm holds a signed statement saying so: https://registry.npmjs.org/-/npm/v1/attestations/@noble%2fhashes@1.4.0
+- npm tarball: https://registry.npmjs.org/@noble/hashes/-/hashes-1.4.0.tgz
+- npm tarball integrity (as npm lists it): sha512-V1JJ1WTRUqHHrOSh597hURcMqVKVGL/ea3kv0gSnEdsEZ0/+VyPghM1lMNGc00z7CIQorSvbKpuJkxvuHbvdbg==
+- Files (SHA-256):
+  - `b32ab2fad690f26bccc440ee4251879fd327871ded8ee22e344e0b985f121f7d`  esm/_assert.js
+  - `9211d026c5d21e60e0126dd6f01150d87da5ba7261b8f468215c1264372ff5a5`  esm/crypto.js
+  - `f949e17b905e87aa052f84ebe7fe32d0f49376c3c5ed783df3c6269e080bd883`  esm/utils.js
+  - `ffbf43710421711022d8f7eb3bafb44218213b80f089fdbce9a45234668fd70d`  esm/hmac.js
+  - `a25ac3ab56ecd13bdb9e44ffd90a8dca232077dd25d8a8aa363daf024f4bb3db`  esm/pbkdf2.js
+  - `fa35c9a4ca7e79b4bd5e799c0dea9adb0981c24776bc20520e055b01fcf9f545`  esm/_md.js
+  - `4075e3ec36a67545796cac603decc602227cacbad0dfd8f6a362a67f41f119c7`  esm/sha256.js
+  - `25a28c13f59b354b981f44c647a35e69df7775fbae5e549d966f7b1d519ea22e`  esm/_u64.js
+  - `b8a72efba7a57e0596116568596351da3c694ed4585a42ce28941764695f813f`  esm/sha512.js
+  - `cda421868b8afda4758185c3b8e18f2e92c9d8c58c64cd643b10196caa779f4e`  esm/ripemd160.js
+  - `5d1cfc1522a5c6557e46a16b1b9e76faf2b18bc51a29434950e47fb23be827eb`  esm/sha3.js
+  - `4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec`  LICENSE
+  - `60a38b31b3dbe8a261fc525e7263a51df22af80c9800f09db0dd6e3d5bde3690`  package.json
+  - `af29ad7a052036311a8fe48920c243a48f0c93382256ff606a227526ae72d2b8`  esm/hkdf.js (from the same tarball)
+
+## @noble/curves 1.4.0
+secp256k1 keys, and ed25519 keys (added in app v1.0.133 for Solana, Stellar, Algorand and NEAR).
+
+- Folder: external/noble-curves-1.4.0/
+- Original repository: https://github.com/paulmillr/noble-curves
+- Release tag: 1.4.0 (published to npm 2024-03-14)
+- Commit: a0e398489f939bc943eee074959ec5939f5353d1
+- npm package: @noble/curves@1.4.0
+- npm provenance: yes. The release was built by GitHub Actions (.github/workflows/publish-npm.yml) from tag 1.4.0, commit a0e398489f939bc943eee074959ec5939f5353d1, and npm holds a signed statement saying so: https://registry.npmjs.org/-/npm/v1/attestations/@noble%2fcurves@1.4.0
+- npm tarball: https://registry.npmjs.org/@noble/curves/-/curves-1.4.0.tgz
+- npm tarball integrity (as npm lists it): sha512-p+4cb332SFCrReJkCYe8Xzm0OWi4Jji5jVdIZRL/PmacmDkFNw6MrrV+gGpiPxLHbV+zKFRywUWbaseT+tZRXg==
+- Files (SHA-256):
+  - `b45de503c166f00a9611b979d70f67667a3afcc0984d56f9fdcbaf6d61c1c943`  esm/abstract/utils.js
+  - `33b756ce7b13dba500aa3a6f2f1a2c32797199fff874e6b30219ace87a4199fd`  esm/abstract/modular.js
+  - `0f67d7a6780bee1bf53ca27107292795275f29e373f4810e7403c674e5399b10`  esm/abstract/curve.js
+  - `e51d4c9b4b1775af1852b2379777eccedee22ec2a5302e338df20b9483a1effb`  esm/abstract/weierstrass.js
+  - `cc5cd8076651dcc328b282b19df531c38d17cf09cabadbc977decfe09e8f526a`  esm/abstract/hash-to-curve.js
+  - `320767dbeaae6c29d59a457fcbd3952a04133374b01d92efb5729b6451535b90`  esm/_shortw_utils.js
+  - `77b2994954860ca73927151a59d55403bde1b7ed9d0bb00c4c2d6d7d122144ee`  esm/secp256k1.js
+  - `0dcbd900fe5758c5ff2abfc78bcaa39ef0b1784b4d159e2993ccfa4c34c5ae31`  esm/ed25519.js (added v1.0.133)
+  - `2f1964264d4e4e958942188daf487e01bdea869d59acb79d8ebb5736d1d72112`  esm/abstract/edwards.js (added v1.0.133)
+  - `06ac7d6c32674c5d1f1240f8a8ecf8338fd856ecb54e18b04ba597fab4449c12`  esm/abstract/montgomery.js (added v1.0.133)
+  - `4f221aee6e072336700c408c68ab3b96a3fc09f6aebe6f48f1bd99e5ef13faec`  LICENSE
+  - `d26df47f63d33ba4013c8d9bf394cddc356ed5a0a64d11a32747d28a9232904b`  package.json
+
+## @scure/base 1.1.7
+bech32 and base58check encodings.
+
+- Folder: external/scure-base-1.1.7/
+- Original repository: https://github.com/paulmillr/scure-base
+- Release tag: 1.1.7 (published to npm 2024-06-13)
+- Commit: 3648fd9d8f62f540b15617e124f13ac76ec4f075
+- npm package: @scure/base@1.1.7
+- npm provenance: yes. The release was built by GitHub Actions (.github/workflows/publish-npm.yml) from tag 1.1.7, commit 3648fd9d8f62f540b15617e124f13ac76ec4f075, and npm holds a signed statement saying so: https://registry.npmjs.org/-/npm/v1/attestations/@scure%2fbase@1.1.7
+- npm tarball: https://registry.npmjs.org/@scure/base/-/base-1.1.7.tgz
+- npm tarball integrity (as npm lists it): sha512-PPNYBslrLNNUQ/Yad37MHYsNQtK67EhWb6WtSvNLLPo7SdVZgkUjD6Dg+5On7zNwmskf8OX7I7Nx5oN+MIWE0g==
+- Files (SHA-256):
+  - `a16d67d5ad008c1cee2ab923b0a7c8ee779196732feae67e81e1296a927ba152`  lib/esm/index.js
+  - `3239e134eb6e6d64538ca76498c7fcb08a395249dd9d4af9927bf6d0169ee429`  LICENSE
+  - `d4a706439924118a437f3e560094eae7bccf1e013e4c7a74784b8f11dbfb701d`  package.json
+
+## @scure/bip39 1.3.0
+BIP-39 seed words, checksums and seeds.
+
+- Folder: external/scure-bip39-1.3.0/
+- Original repository: https://github.com/paulmillr/scure-bip39
+- Release tag: 1.3.0 (published to npm 2024-03-24)
+- Commit: bcb06919feb3342ca116be125f126c8ad9052278
+- npm package: @scure/bip39@1.3.0
+- npm provenance: yes. The release was built by GitHub Actions (.github/workflows/publish-npm.yml) from tag 1.3.0, commit bcb06919feb3342ca116be125f126c8ad9052278, and npm holds a signed statement saying so: https://registry.npmjs.org/-/npm/v1/attestations/@scure%2fbip39@1.3.0
+- npm tarball: https://registry.npmjs.org/@scure/bip39/-/bip39-1.3.0.tgz
+- npm tarball integrity (as npm lists it): sha512-disdg7gHuTDZtY+ZdkmLpPCk7fxZSu3gBiEGuoC1XYxv9cGx3Z6cpTggCgW6odSOOIXCiDjuGejW+aJKCY/pIQ==
+- Files (SHA-256):
+  - `f94a32951e5b3b4c623ef21c4ad203895e79951db49f5a777524267745def55f`  esm/index.js
+  - `adc914c87c380ceb6b4840334c8982799320a92126ceae0dbc1849c5c12ef644`  esm/wordlists/english.js
+  - `1565efd0ec4580bfaa96c7eeaaa9af3791baa1cc562c3bde62d0a055910b9ec7`  LICENSE
+  - `3ae6ec1542df70e83b02079fa2ea96e1ad845049ae9ddbd28fb1e43a7662715b`  package.json
+
+## @scure/bip32 1.4.0
+BIP-32 key derivation (HD wallets).
+
+- Folder: external/scure-bip32-1.4.0/
+- Original repository: https://github.com/paulmillr/scure-bip32
+- Release tag: 1.4.0 (published to npm 2024-03-20)
+- Commit: fba9fc7d2ac851db756ba927e2505fb97f758f84
+- npm package: @scure/bip32@1.4.0
+- npm provenance: yes. The release was built by GitHub Actions (.github/workflows/publish-npm.yml) from tag 1.4.0, commit fba9fc7d2ac851db756ba927e2505fb97f758f84, and npm holds a signed statement saying so: https://registry.npmjs.org/-/npm/v1/attestations/@scure%2fbip32@1.4.0
+- npm tarball: https://registry.npmjs.org/@scure/bip32/-/bip32-1.4.0.tgz
+- npm tarball integrity (as npm lists it): sha512-sVUpc0Vq3tXCkDGYVWGIZTRfnvu8LoTDaev7vbwh0omSvVORONr960MQWdKqJDCReIEmTj3PAr73O3aoxz7OPg==
+- Files (SHA-256):
+  - `1cf3e516800972184277ce238ee5b1d0e0086e4e2e3f6f199428e64ac394f341`  lib/esm/index.js
+  - `1565efd0ec4580bfaa96c7eeaaa9af3791baa1cc562c3bde62d0a055910b9ec7`  LICENSE
+  - `94ef521ad8dc07dcdc7528f0dc382151214cd535ff646107fb4729037595b8a5`  package.json
+
+## @noble/ciphers 0.5.3
+ChaCha20, used for NIP-44 encryption.
+
+- Folder: external/noble-ciphers-0.5.3/
+- Original repository: https://github.com/paulmillr/noble-ciphers
+- Release tag: 0.5.3
+- Commit: df9fa72cbbd553c7f86082ea3b7c4c493a83bcd7 (the gitHead npm records for this release)
+- npm package: @noble/ciphers@0.5.3 (no dependencies)
+- npm provenance: yes: https://registry.npmjs.org/-/npm/v1/attestations/@noble%2fciphers@0.5.3
+- npm tarball: https://registry.npmjs.org/@noble/ciphers/-/ciphers-0.5.3.tgz
+- npm tarball integrity (as npm lists it, and checked on download): sha512-B0+6IIHiqEs3BPMT0hcRmHvEj2QHOLu+uwt+tqDDeVd0oyVzh7BPrDcPjRnV1PV/5LaknXJJQvOuRGR0zQJz+w==
+- Files (SHA-256):
+  - `7354a6f0fa760fddd59a34644fce62cc2816a2fd24adb95dd28d866d3d7df909`  esm/chacha.js
+  - `71da150fc39859f3c9bfe3a94a9dc26951d6f006f388abf109fcbd8a6001af12`  esm/_arx.js
+  - `a6e384d18b8c9529a3794b9bcc708f3377c818b05ea333f2788d488b55cc8ed9`  esm/_assert.js
+  - `21603611691a304a794fdfaf7cf3913324088ee378b0faeb8f670d2eebd93db4`  esm/_poly1305.js
+  - `1b44b6c8d7252469e921e0b2c2726dcd7ce0b46c1bbff6e964efffd3b5c243ab`  esm/utils.js
+  - `f70f565687924bfb33eb1ee13ed0cb664960ff1ea5ee26b760a3e0f7861978f8`  esm/package.json
+  - `f36671a5487c9c5050efacb58011c37c24c55a889803cb036cf9d9a6347c1e2d`  LICENSE
+  - `ce52c396efb7421146dbd6729ad92b511ca52922fee5da804c587866348381cd`  package.json

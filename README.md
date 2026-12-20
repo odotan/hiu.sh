@@ -1,0 +1,18 @@
+# hiu.sh
+
+Web app, client side only, no build step and no outside libraries.
+
+- `index.html` opens straight on the hex grid.
+- `css/hex.css` holds the look, including the pressed-out and pressed-in button states.
+- `js/hex.js` holds the grid layout, the people, and touch and mouse handling.
+- `js/key.js` makes your key poem on first open, turns it into 12 BIP-39 words and an Ethereum-style address, and runs the Back up panel. The poem is kept only in this browser's local storage.
+- `js/nostr.js` is a small Nostr client (NIP-01, 06, 09, 19, 40, 44 and 59). `js/game.js` is the game data layer: groups, block stamps, points, the tray and the Play and Add panels.
+- `js/poem.js` and `dictionaries/` are the poem generator, copied unchanged from the phrase-to-seed project.
+- `external/` holds the outside libraries (noble and scure), unmodified, with `SOURCES.md`, `HASHES.sha256` and `VERIFY.md` to check them.
+- `PAGE_VERSION` near the top of `index.html` is the only place the version is written.
+- `CHANGELOG-app.md` has an entry for every version.
+- `images/` holds the link preview picture (1200x630) and the app icons.
+
+The hex layout follows the ANY.network iOS app (github.com/ODOTAN/ANY.network-iOS at f738dcc): `HexLayout.swift`, `HexagonShape.swift`, `GridPriorityManager.swift`, `ScrollableHexGrid.swift` and `HexagonSwapAnimationOverlay.swift`.
+
+To try it, open `index.html` in a browser, or serve the folder with any static server. With GitHub Pages on (deploy from the main branch, root folder), it is at https://odotan.github.io/hiu.sh/

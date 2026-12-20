@@ -1,0 +1,228 @@
+/* hiu.sh game data layer, written for this project.
+   There are no text messages: a HiU carries only game data between players, over Nostr
+   (see js/nostr.js). Each HiU is stamped with the latest Solana, Ethereum and Bitcoin blocks.
+
+   Points (Ofir's rule): once you send, points count on your side, one for every Solana slot until
+   the next Ethereum block, then one for every Ethereum block until the next Bitcoin block, then one
+   for every Bitcoin block, up to 150. When the next player responds, whoever that is, the points are
+   credited to your score and the counting moves to them. Scores keep adding up for the whole
+   exchange. It ends when 150 Bitcoin blocks pass with no response.
+
+   Every phone works the points out for itself from the block stamps, the same way:
+     - still on the same Ethereum block: Solana slots between the two stamps, at most 60
+     - Ethereum moved: Solana part = 5 a second from the send until that Ethereum block ended
+       (Ethereum blocks come every 12 seconds), at most 60, plus Ethereum blocks since the stamp
+     - Bitcoin moved: Ethereum blocks until the first new Bitcoin block (from its time),
+       plus one for each Bitcoin block since the stamp, at most 150
+
+   Freshness check: a HiU must cite an Ethereum block no more than one block older than the newest
+   this phone knew of when it arrived (or, for one that waited on the relays, the block at the time
+   it was written). Anything staler is thrown away.
+
+   Block stamps come from public sources with no account: mempool.space (Bitcoin),
+   ethereum-rpc.publicnode.com (Ethereum) and api.mainnet-beta.solana.com (Solana). */
+import * as N from './nostr.js';
+
+const $ = id => document.getElementById(id);
+const GAMES_KEY = 'hiush.games.v1', SEEN_KEY = 'hiush.seen.v1';
+const EXPIRY_S = 30 * 3600;          // every HiU leaves the relays after 30 hours at most
+const END_BLOCKS = 150, SOL_PER_S = 5, SOL_CAP = 60, ETH_S = 12, SLACK = 1;
+const grid = window.HIUSH_GRID;
+
+// ---------- block stamps ----------
+const tips = { sol: null, eth: null, btc: null };
+async function post(url, method, params) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result;
+}
+async function getSol() {
+  for (const u of ['https://api.mainnet-beta.solana.com', 'https://solana-rpc.publicnode.com']) {
+    try { const r = await post(u, 'getLatestBlockhash', [{ commitment: 'confirmed' }]); return { slot: r.context.slot, hash: r.value.blockhash }; } catch (e) {}
+  }
+  throw new Error('solana');
+}
+async function getEth() {
+  for (const u of ['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com']) {
+    try { const b = await post(u, 'eth_getBlockByNumber', ['latest', false]); return { n: parseInt(b.number, 16), hash: b.hash, ts: parseInt(b.timestamp, 16) }; } catch (e) {}
+  }
+  throw new Error('ethereum');
+}
+async function getBtc() {
+  const b = (await (await fetch('https://mempool.space/api/blocks')).json())[0];
+  return { h: b.height, hash: b.id, ts: b.timestamp };
+}
+const btcTimes = new Map(); // height -> time, for the first Bitcoin block after a stamp
+async function btcTime(h) {
+  if (btcTimes.has(h)) return btcTimes.get(h);
+  try {
+    const list = await (await fetch('https://mempool.space/api/blocks/' + h)).json();
+    const b = list.find(x => x.height === h);
+    if (b) { btcTimes.set(h, b.timestamp); return b.timestamp; }
+  } catch (e) {}
+  return null;
+}
+let polling = 0;
+async function poll(name, fn) {
+  try {
+    const v = await fn(); const old = tips[name]; tips[name] = v;
+    if (name === 'eth' && !old) waiting.splice(0).forEach(receive);
+    if (!old || JSON.stringify(old) !== JSON.stringify(v)) paint();
+  }
+  catch (e) { /* try again next round */ }
+}
+function startPolling() {
+  if (polling) return; polling = 1;
+  const loop = (name, fn, ms) => { const go = async () => { if (!document.hidden) await poll(name, fn); setTimeout(go, ms); }; go(); };
+  loop('sol', getSol, 2000); loop('eth', getEth, 4000); loop('btc', getBtc, 30000);
+}
+const stamp = () => (tips.sol && tips.eth && tips.btc) ? { sol: tips.sol, eth: tips.eth, btc: tips.btc, at: Math.floor(Date.now() / 1000) } : null;
+
+// ---------- points ----------
+function points(a, b) { // a: the stamp when the clock started, b: the stamp now or of the response
+  if (b.eth.n <= a.eth.n) return Math.min(SOL_CAP, Math.max(0, b.sol.slot - a.sol.slot));
+  const p1 = Math.min(SOL_CAP, Math.max(0, Math.round((a.eth.ts + ETH_S - a.at) * SOL_PER_S)));
+  if (b.btc.h <= a.btc.h) return p1 + (b.eth.n - a.eth.n);
+  const first = btcTimes.get(a.btc.h + 1) ?? (a.btc.ts + 600);
+  if (!btcTimes.has(a.btc.h + 1)) btcTime(a.btc.h + 1).then(t => t && paint());
+  const p2 = Math.max(0, Math.floor((first - a.eth.ts) / ETH_S));
+  return p1 + p2 + Math.min(END_BLOCKS, b.btc.h - a.btc.h);
+}
+const ended = g => g.anchor && tips.btc && tips.btc.h - g.anchor.btc.h >= END_BLOCKS;
+
+// ---------- games ----------
+let games = {}, seen = [];
+try { games = JSON.parse(localStorage.getItem(GAMES_KEY) || '{}'); seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch (e) {}
+const saveGames = () => { try { localStorage.setItem(GAMES_KEY, JSON.stringify(games)); localStorage.setItem(SEEN_KEY, JSON.stringify(seen.slice(-500))); } catch (e) {} };
+const groupId = members => N.shortId([...members].sort().join(',')); // the same on every member's phone
+function gameFor(members) {
+  const ms = [...new Set(members)].sort(), id = groupId(ms);
+  return games[id] || (games[id] = { id, members: ms, turn: 0, holder: null, anchor: null, scores: {} });
+}
+const personOf = pub => grid.people.find(p => p.pub === pub);
+const nameOf = pub => pub === me.pub ? 'You' : (personOf(pub) ? personOf(pub).name : N.npub(pub).slice(0, 12) + '…');
+
+let me = null, relays = null, relayCount = [0, N.RELAYS.length], dropped = 0, current = null, unseen = 0;
+
+function sendHiu(g) {
+  const s = stamp(); if (!s) return 'Still getting the latest blocks. Try again in a moment.';
+  if (ended(g)) { g.holder = null; g.anchor = null; }
+  let credit = null;
+  if (g.holder && g.holder !== me.pub) {
+    const pts = points(g.anchor, s);
+    g.scores[g.holder] = (g.scores[g.holder] || 0) + pts;
+    credit = { to: g.holder, points: pts };
+  }
+  g.turn += 1; g.holder = me.pub; g.anchor = s;
+  const data = { app: 'hiu.sh', v: 1, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit };
+  const exp = Math.floor(Date.now() / 1000) + EXPIRY_S;
+  for (const to of g.members) if (to !== me.pub) relays.publish(N.wrap(data, me.priv, to, exp));
+  saveGames(); paint();
+  return '';
+}
+
+const waiting = [];
+function receive(w) {
+  if (seen.includes(w.id) || !me) return;
+  if (!tips.eth) { if (!waiting.some(x => x.id === w.id)) waiting.push(w); return; } // check freshness once blocks are known
+  let m;
+  try { m = N.unwrap(w, me.priv); } catch (e) { return; }
+  seen.push(w.id);
+  const now = Math.floor(Date.now() / 1000), d = m.data;
+  relays.publish(N.deletion(w.id, me.priv)); // delivered: the relays can let it go
+  if (!d || d.app !== 'hiu.sh' || d.type !== 'hiu' || !Array.isArray(d.group) || !d.stamp || !d.stamp.eth) { saveGames(); return; }
+  if (m.expires && m.expires < now) { saveGames(); return; }
+  if (!d.group.includes(m.from) || !d.group.includes(me.pub) || !d.group.every(N.validPub)) { saveGames(); return; }
+  // freshness check
+  const ref = now - m.at < 60 ? tips.eth.n : tips.eth.n - Math.floor((now - m.at) / ETH_S);
+  if (d.stamp.eth.n < ref - SLACK) { dropped++; saveGames(); paint(); return; }
+  for (const pub of d.group) if (pub !== me.pub && !personOf(pub)) grid.addPerson(pub, 'new ' + N.npub(pub).slice(5, 9));
+  const g = gameFor(d.group);
+  if (g.holder && g.holder !== m.from && g.anchor) g.scores[g.holder] = (g.scores[g.holder] || 0) + points(g.anchor, d.stamp);
+  g.holder = m.from; g.anchor = d.stamp; g.turn = Math.max(g.turn + 1, d.turn | 0);
+  if (!current) current = g.id;
+  unseen++;
+  saveGames(); paint();
+}
+
+// ---------- the Play panel ----------
+function selectedMembers() {
+  const on = grid.people.filter(p => p.on && !p.me);
+  return { real: on.filter(p => p.pub).map(p => p.pub), samples: on.filter(p => p.sample).length };
+}
+function trayHtml(g) {
+  const n = g.members.length, r = 60, cx = 70, cy = 70, off = g.turn % n;
+  let out = `<svg viewBox="0 0 140 140" width="140" height="140" aria-hidden="true">`;
+  for (let i = 0; i < n; i++) {
+    const owner = g.members[(i + off) % n], p = personOf(owner);
+    const hue = owner === me.pub ? 45 : p ? p.h : 0, sat = owner === me.pub ? 35 : 90;
+    const a0 = (i / n) * 2 * Math.PI - Math.PI / 2, a1 = ((i + 1) / n) * 2 * Math.PI - Math.PI / 2;
+    const big = a1 - a0 > Math.PI ? 1 : 0;
+    out += `<path d="M${cx} ${cy}L${cx + r * Math.cos(a0)} ${cy + r * Math.sin(a0)}A${r} ${r} 0 ${big} 1 ${cx + r * Math.cos(a1)} ${cy + r * Math.sin(a1)}Z" fill="hsl(${hue} ${sat}% 58%)" stroke="#262233" stroke-width="3"/>`;
+  }
+  return out + `<circle cx="${cx}" cy="${cy}" r="18" fill="#262233"/></svg>`;
+}
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function paint() {
+  if (!me) return;
+  $('play').hidden = !(selectedMembers().real.length || Object.keys(games).length);
+  $('play').textContent = unseen ? 'Play (' + unseen + ')' : 'Play';
+  if ($('gameSheet').hidden) return;
+  const sel = selectedMembers();
+  const list = Object.values(games);
+  let html = '';
+  if (sel.real.length) {
+    const g0 = gameFor([me.pub, ...sel.real]);
+    if (!current) current = g0.id;
+    if (!list.includes(g0)) list.unshift(g0);
+  }
+  html += list.map(g => `<button class="game${g.id === current ? ' sel' : ''}" data-id="${esc(g.id)}" type="button">${esc(g.members.filter(x => x !== me.pub).map(nameOf).join(', '))}</button>`).join('');
+  $('gameList').innerHTML = html || '<p class="small">Switch on the people you want to play with, then come back here.</p>';
+  $('samplesNote').hidden = !sel.samples;
+  const g = games[current] || list.find(x => x.id === current);
+  $('gameBox').hidden = !g;
+  if (!g) return;
+  $('tray').innerHTML = trayHtml(g);
+  const live = g.anchor && stamp() ? points(g.anchor, stamp()) : 0;
+  $('clock').textContent = !g.holder ? 'Nobody has sent a HiU yet.'
+    : ended(g) ? 'This exchange ended: 150 Bitcoin blocks passed with no response.'
+    : (g.holder === me.pub ? 'Your clock: ' : nameOf(g.holder) + '\u2019s clock: ') + live + ' points so far';
+  $('scores').innerHTML = g.members.map(pub => `<li><span>${esc(nameOf(pub))}</span><b>${g.scores[pub] || 0}</b></li>`).join('');
+  $('send').disabled = !stamp();
+  $('tips').textContent = (tips.sol ? 'Solana ' + tips.sol.slot : 'Solana …') + ' · ' + (tips.eth ? 'Ethereum ' + tips.eth.n : 'Ethereum …') + ' · ' + (tips.btc ? 'Bitcoin ' + tips.btc.h : 'Bitcoin …') +
+    ' · relays ' + relayCount[0] + ' of ' + relayCount[1] + (dropped ? ' · ' + dropped + ' stale thrown away' : '');
+}
+$('play').onclick = () => { unseen = 0; $('gameSheet').hidden = false; startPolling(); paint(); };
+$('g-close').onclick = () => { $('gameSheet').hidden = true; paint(); };
+$('gameSheet').onclick = e => { if (e.target === $('gameSheet')) { $('gameSheet').hidden = true; paint(); } };
+$('gameList').onclick = e => { const b = e.target.closest('.game'); if (b) { current = b.dataset.id; paint(); } };
+$('send').onclick = () => {
+  const sel = selectedMembers();
+  let g = games[current];
+  if (!g && sel.real.length) { g = gameFor([me.pub, ...sel.real]); current = g.id; }
+  if (!g) return;
+  $('sendMsg').textContent = sendHiu(g) || 'Sent to ' + (g.members.length - 1) + (g.members.length > 2 ? ' people.' : ' person.');
+};
+
+// ---------- adding a person ----------
+$('addBtn').onclick = () => { $('addA').value = ''; $('addName').value = ''; $('addMsg').textContent = ''; $('addSheet').hidden = false; };
+$('a-close').onclick = () => { $('addSheet').hidden = true; };
+$('addGo').onclick = () => {
+  const pub = N.parseAddress($('addA').value);
+  if (!pub || !N.validPub(pub)) { $('addMsg').textContent = 'That isn\u2019t a hiu.sh address. It starts with npub1.'; return; }
+  if (pub === me.pub) { $('addMsg').textContent = 'That\u2019s your own address.'; return; }
+  const name = $('addName').value.trim().slice(0, 12) || 'friend';
+  if (!grid.addPerson(pub, name)) { $('addMsg').textContent = 'The grid is full.'; return; }
+  $('addSheet').hidden = true;
+};
+
+// ---------- start ----------
+function start() {
+  me = window.HIUSH_KEY;
+  relays = N.pool(receive, (n, all) => { relayCount = [n, all]; paint(); });
+  relays.subscribe({ kinds: [1059], '#p': [me.pub], since: Math.floor(Date.now() / 1000) - 2 * 86400 });
+  startPolling();
+  paint();
+  setInterval(paint, 1000);
+}
+document.addEventListener('hiush:people', paint);
+if (window.HIUSH_KEY) start(); else document.addEventListener('hiush:key', start, { once: true });

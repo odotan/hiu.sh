@@ -1,0 +1,350 @@
+// hiu.sh hex grid. Plain JavaScript, no libraries.
+// Layout ported from the ANY.network iOS app (HexLayout.swift, HexagonShape.swift,
+// GridPriorityManager.swift): pointy-top hexagons in offset rows, odd rows
+// indented half a cell, row step 3/4 of the cell height, spacing 8, rings around you.
+{
+
+const SQ3 = Math.sqrt(3);
+const W = 85;               // cell step across (iOS cellSize width)
+const S = W / SQ3;          // hexagon circumradius, about 49
+const ROW = 1.5 * S;        // row step = 3/4 of the cell height
+const RINGS = 5;            // sockets drawn: you plus 5 rings (91 places)
+const R_SOCK = S - 3, R_CAP = S - 7.5, R_IN = S - 7;
+const HOLD_MS = 380, MOVE_PX = 8, MIN_K = 0.3, MAX_K = 2.5;
+const NS = 'http://www.w3.org/2000/svg';
+const KEY = 'hiush.grid.v1';
+
+// Sample people (made up). Hues are the colour of each button's light.
+const PEOPLE = [
+  ['Maya',38],['Noah',200],['Lia',330],['Daniel',140],['Emma',270],['Adam',12],
+  ['Sara',188],['Leo',85],['Ruth',300],['Ben',50],['Zoe',225],['Tom',160],
+  ['Nina',350],['Eli',110],['Ava',255],['Omer',25],['Dana',175],['Yoni',65],
+  ['Mia',315],['Gal',205],['Ella',0],['Ari',130],['Tali',285],['Ido',45]
+];
+
+const $ = id => document.getElementById(id);
+const svg = $('board'), world = $('world'), defs = $('defs');
+const gSock = $('sockets'), gGlow = $('glows'), gCells = $('cells'), gDrag = $('drag');
+$('ver').textContent = window.PAGE_VERSION || '';
+
+// ---------- geometry ----------
+function hexPath(r, cr) { // rounded pointy-top hexagon centred on 0,0
+  const v = [];
+  for (let i = 0; i < 6; i++) { const a = Math.PI / 180 * (60 * i - 90); v.push([r * Math.cos(a), r * Math.sin(a)]); }
+  let d = '';
+  for (let i = 0; i < 6; i++) {
+    const p = v[(i + 5) % 6], c = v[i], n = v[(i + 1) % 6];
+    const t = cr / r; // corner cut as a share of the edge (edge length = r)
+    const a = [c[0] + (p[0] - c[0]) * t, c[1] + (p[1] - c[1]) * t];
+    const b = [c[0] + (n[0] - c[0]) * t, c[1] + (n[1] - c[1]) * t];
+    d += (i ? 'L' : 'M') + a[0].toFixed(2) + ' ' + a[1].toFixed(2) + 'Q' + c[0].toFixed(2) + ' ' + c[1].toFixed(2) + ' ' + b[0].toFixed(2) + ' ' + b[1].toFixed(2);
+  }
+  return d + 'Z';
+}
+const key = (r, c) => r + ',' + c;
+function axialToOffset(q, r) { return [r, q + (r - (r & 1)) / 2]; } // [row, col], odd rows indented
+function centre(row, col) { return [W * (col + 0.5 * (row & 1)), ROW * row]; }
+function pointToOffset(x, y) {
+  let q = (SQ3 / 3 * x - y / 3) / S, r = (2 / 3 * y) / S, s = -q - r;
+  let rq = Math.round(q), rr = Math.round(r), rs = Math.round(s);
+  const dq = Math.abs(rq - q), dr = Math.abs(rr - r), ds = Math.abs(rs - s);
+  if (dq > dr && dq > ds) rq = -rr - rs; else if (dr > ds) rr = -rq - rs;
+  return axialToOffset(rq, rr);
+}
+// Places in rings around the centre, in priority order, like GridPriorityManager:
+// each ring starts on the left and goes round clockwise.
+function spiral(rings) {
+  const out = [[0, 0]], dirs = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];
+  for (let k = 1; k <= rings; k++) {
+    let q = -k, r = 0;
+    for (const [dq, dr] of dirs) for (let i = 0; i < k; i++) { out.push(axialToOffset(q, r)); q += dq; r += dr; }
+  }
+  return out;
+}
+const SLOTS = spiral(RINGS);
+const SLOT_SET = new Set(SLOTS.map(([r, c]) => key(r, c)));
+
+// ---------- shared paint ----------
+function el(name, attrs, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function grad(id, type, stops, attrs) {
+  const g = el(type, Object.assign({ id }, attrs || {}), defs);
+  for (const [o, c] of stops) el('stop', { offset: o, 'stop-color': c }, g);
+}
+const PATH_SOCK = hexPath(R_SOCK, 9), PATH_FLOOR = hexPath(R_SOCK - 4, 8);
+const PATH_CAP = hexPath(R_CAP, 8), PATH_SHEEN = hexPath(R_CAP - 5, 6);
+const PATH_IN = hexPath(R_IN, 8);
+const V = { x1: 0, y1: 0, x2: 0, y2: 1 };
+grad('sockWall', 'linearGradient', [[0, '#07060a'], [0.55, '#15131c'], [1, '#3a3548']], V);
+grad('sheen', 'linearGradient', [[0, '#ffffff55'], [0.38, '#ffffff12'], [0.5, '#ffffff00']], V);
+grad('rim', 'linearGradient', [[0, '#ffffff80'], [0.45, '#ffffff14'], [0.75, '#00000020'], [1, '#00000090']], V);
+const clip = el('clipPath', { id: 'sockClip' }, defs); el('path', { d: PATH_IN }, clip);
+const made = new Set();
+function paint(id, h, sat) { // gradients for one light colour
+  if (made.has(id)) return; made.add(id);
+  grad('off-' + id, 'linearGradient', [[0, `hsl(${h} ${sat * .3}% 36%)`], [1, `hsl(${h} ${sat * .32}% 19%)`]], V);
+  grad('on-' + id, 'radialGradient', [[0, `hsl(${h} ${sat}% 94%)`], [0.32, `hsl(${h} ${sat}% 74%)`], [0.8, `hsl(${h} ${sat * .95}% 55%)`], [1, `hsl(${h} ${sat * .9}% 42%)`]], { cx: .5, cy: .44, r: .62 });
+  grad('glow-' + id, 'radialGradient', [[0, `hsl(${h} ${sat}% 66% / .6)`], [0.4, `hsl(${h} ${sat}% 60% / .2)`], [1, `hsl(${h} ${sat}% 60% / 0)`]]);
+}
+
+// ---------- state ----------
+// Real people you added by their hiu.sh address are kept in their own list.
+const PEOPLE_KEY = 'hiush.people.v1';
+let added = [];
+try { added = JSON.parse(localStorage.getItem(PEOPLE_KEY) || '[]').filter(q => q && q.pub); } catch (e) {}
+const hueOf = pub => parseInt(pub.slice(0, 6), 16) % 360;
+const people = [{ id: 'me', name: 'You', h: 45, sat: 35, me: true }]
+  .concat(added.map(q => ({ id: 'k' + q.pub.slice(0, 16), name: q.name, pub: q.pub, h: hueOf(q.pub), sat: 100 })))
+  .concat(PEOPLE.map(([name, h], i) => ({ id: 'p' + i, name, h, sat: 100, sample: true })));
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
+const at = new Map();   // "row,col" -> person
+function place(p, r, c) { p.r = r; p.c = c; at.set(key(r, c), p); }
+function initialLayout() {
+  at.clear();
+  people.forEach((p, i) => place(p, SLOTS[i][0], SLOTS[i][1]));
+}
+initialLayout();
+if (saved && saved.pos) {
+  // Everyone goes back where they were; anyone new, or on a taken spot, takes the next free place.
+  at.clear();
+  const later = [];
+  for (const p of people) {
+    const pos = saved.pos[p.id];
+    if (pos && SLOT_SET.has(key(...pos)) && !at.has(key(...pos))) place(p, ...pos); else later.push(p);
+  }
+  for (const p of later) { const free = SLOTS.find(([r, c]) => !at.has(key(r, c))); if (free) place(p, ...free); }
+  // Early test saves did not store you (you were always on then).
+  const on = new Set(saved.on || []); people.forEach(p => { p.on = on.has(p.id) || (p.me && saved.v !== 2); });
+} else people.forEach(p => { p.on = !!p.me; });
+function save() {
+  const pos = {}; people.forEach(p => { pos[p.id] = [p.r, p.c]; });
+  try { localStorage.setItem(KEY, JSON.stringify({ v: 2, pos, on: people.filter(p => p.on).map(p => p.id) })); } catch (e) {}
+}
+
+// ---------- drawing ----------
+const sockEls = new Map();
+for (const [r, c] of SLOTS) {
+  const [x, y] = centre(r, c);
+  const g = el('g', { class: 'sock', transform: `translate(${x} ${y})` }, gSock);
+  el('path', { class: 'wall', d: PATH_SOCK }, g);
+  el('path', { class: 'floor', d: PATH_FLOOR, transform: 'translate(0 2)' }, g);
+  sockEls.set(key(r, c), g);
+}
+function build(p) {
+  paint(p.id === 'me' ? 'me' : 'h' + p.h, p.h, p.sat);
+  const pid = p.me ? 'me' : 'h' + p.h;
+  const glow = el('circle', { class: 'glow', r: S * 1.95, fill: `url(#glow-${pid})` }, gGlow);
+  const g = el('g', { class: 'cell', 'data-id': p.id }, gCells);
+  g.style.setProperty('--ink-on', `hsl(${p.h} ${p.sat * .6}% 16%)`);
+  const btn = el('g', { class: 'btn' }, g);
+  el('path', { class: 'shadow', d: PATH_CAP, fill: '#00000040', transform: 'translate(0 9) scale(1.06)' }, btn);
+  el('path', { class: 'shadow', d: PATH_CAP, fill: '#00000055', transform: 'translate(0 5)' }, btn);
+  const cap = el('g', { class: 'cap' }, btn);
+  el('path', { class: 'side', d: PATH_CAP, fill: `hsl(${p.h} ${p.sat * .25}% 9%)`, transform: 'translate(0 6)' }, cap);
+  el('path', { class: 'face-off', d: PATH_CAP, fill: `url(#off-${pid})` }, cap);
+  el('path', { class: 'face-on', d: PATH_CAP, fill: `url(#on-${pid})` }, cap);
+  el('path', { class: 'sheen', d: PATH_SHEEN, fill: 'url(#sheen)', transform: 'translate(0 -2)' }, cap);
+  el('path', { d: PATH_CAP, fill: 'none', stroke: 'url(#rim)', 'stroke-width': 1.4 }, cap);
+  el('text', {}, cap).textContent = p.name;
+  // shadow the socket's top edge throws onto a pressed-in button
+  const ins = el('g', { class: 'ins', 'clip-path': 'url(#sockClip)' }, btn);
+  el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .32, 'stroke-width': 14, transform: 'translate(0 6)' }, ins);
+  el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .45, 'stroke-width': 5, transform: 'translate(0 2.5)' }, ins);
+  p.g = g; p.glow = glow;
+  setOn(p, p.on, true);
+  moveTo(p, ...centre(p.r, p.c), false);
+}
+function moveTo(p, x, y, anim) {
+  for (const e of [p.g, p.glow]) {
+    e.classList.toggle('anim', !!anim);
+    e.style.transform = `translate(${x}px,${y}px)`;
+  }
+}
+function setOn(p, on, quiet) {
+  p.on = on;
+  p.g.classList.toggle('on', on);
+  p.glow.classList.toggle('on', on);
+  if (!quiet) { buzz(on ? 12 : 6); save(); }
+  onPeople();
+  $('count').textContent = people.filter(q => q.on).length + ' on';
+}
+function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
+const byId = new Map(people.map(p => [p.id, p]));
+people.forEach(build);
+
+// Used by js/game.js: who is on the grid, and adding a real person by their address.
+window.HIUSH_GRID = {
+  people,
+  addPerson(pub, name) {
+    const id = 'k' + pub.slice(0, 16);
+    if (byId.has(id)) return byId.get(id);
+    const free = SLOTS.find(([r, c]) => !at.has(key(r, c)));
+    if (!free) return null;
+    const p = { id, name, pub, h: hueOf(pub), sat: 100, on: false };
+    people.push(p); byId.set(id, p); place(p, ...free); build(p);
+    added.push({ pub, name });
+    try { localStorage.setItem(PEOPLE_KEY, JSON.stringify(added)); } catch (e) {}
+    save(); onPeople();
+    return p;
+  },
+};
+function onPeople() { document.dispatchEvent(new Event('hiush:people')); }
+
+// ---------- view: pan and zoom ----------
+let tx = 0, ty = 0, k = 1;
+function apply() { world.setAttribute('transform', `translate(${tx} ${ty}) scale(${k})`); }
+function centreView() {
+  k = Math.max(MIN_K, Math.min(1, innerWidth / (W * 6.2), innerHeight / (ROW * 7.2)));
+  tx = innerWidth / 2; ty = innerHeight / 2 + 20; apply();
+}
+centreView();
+function zoomAt(x, y, nk) {
+  nk = Math.max(MIN_K, Math.min(MAX_K, nk));
+  tx = x - (x - tx) * nk / k; ty = y - (y - ty) * nk / k; k = nk; apply();
+}
+const toWorld = (x, y) => [(x - tx) / k, (y - ty) / k];
+
+// ---------- input ----------
+// Every finger is tracked on its own, so quick taps with several fingers each count.
+// A tap switches its button the moment the finger lifts. Holding still on a button
+// picks it up for dragging. Moving a finger more than a few pixels pans instead,
+// and two moving fingers pinch to zoom.
+const pts = new Map(); // pointerId -> {x, y, x0, y0, p, moved, timer}
+let drag = null;       // the finger that carries a button
+let pinch = null;      // {a, b, d0, k0, wx, wy}
+let target = null;     // socket under a dragged button
+let ghost = null;      // the copy of the button that follows the finger
+
+function hideHint() { $('hint').classList.add('gone'); }
+svg.addEventListener('contextmenu', e => e.preventDefault());
+svg.addEventListener('pointerdown', e => {
+  hideHint();
+  try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+  const cell = e.target.closest && e.target.closest('.cell');
+  const p = cell ? byId.get(cell.dataset.id) : null;
+  const f = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, p, moved: false, timer: 0 };
+  pts.set(e.pointerId, f);
+  if (p && !drag) {
+    p.g.classList.add('squish');
+    f.timer = setTimeout(() => startDrag(f), HOLD_MS);
+  }
+});
+function stopTap(f) {
+  clearTimeout(f.timer);
+  if (f.p) f.p.g.classList.remove('squish');
+  f.moved = true;
+}
+function startDrag(f) {
+  if (f.moved || drag || pinch || !pts.has(f.id)) return;
+  for (const o of pts.values()) if (o !== f) return; // only with one finger down
+  const p = f.p;
+  p.g.classList.remove('squish');
+  drag = f;
+  // The finger stays on the original button, which is left where it is (moving it in
+  // the page would make some phones drop the touch). A copy follows the finger.
+  ghost = p.g.cloneNode(true);
+  ghost.classList.remove('squish', 'anim');
+  ghost.classList.add('lift');
+  gDrag.appendChild(ghost);
+  p.g.classList.add('carried');
+  gGlow.appendChild(p.glow);
+  buzz(18);
+  dragTo(f.x, f.y);
+}
+function dragTo(x, y) {
+  const p = drag.p, [wx, wy] = toWorld(x, y);
+  drag.wx = wx; drag.wy = wy;
+  for (const e of [ghost, p.glow]) { e.classList.remove('anim'); e.style.transform = `translate(${wx}px,${wy}px)`; }
+  const [r, c] = pointToOffset(wx, wy), kk = key(r, c);
+  const t = SLOT_SET.has(kk) ? sockEls.get(kk) : null;
+  if (t !== target) { target && target.classList.remove('tgt'); target = t; t && t.classList.add('tgt'); }
+}
+function startPinch() {
+  const [a, b] = [...pts.values()];
+  const [wx, wy] = toWorld((a.x + b.x) / 2, (a.y + b.y) / 2);
+  pinch = { a, b, d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, k0: k, wx, wy };
+  for (const f of pts.values()) stopTap(f);
+}
+svg.addEventListener('pointermove', e => {
+  const f = pts.get(e.pointerId); if (!f) return;
+  const dx = e.clientX - f.x, dy = e.clientY - f.y;
+  f.x = e.clientX; f.y = e.clientY;
+  if (drag === f) { dragTo(f.x, f.y); return; }
+  if (drag) return;
+  if (!f.moved && Math.hypot(f.x - f.x0, f.y - f.y0) > MOVE_PX) {
+    stopTap(f);
+    if (pts.size >= 2 && !pinch) startPinch();
+    else svg.classList.add('panning');
+  }
+  if (!f.moved) return;
+  if (pinch) {
+    const { a, b } = pinch;
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    k = Math.max(MIN_K, Math.min(MAX_K, pinch.k0 * d / pinch.d0));
+    tx = (a.x + b.x) / 2 - pinch.wx * k; ty = (a.y + b.y) / 2 - pinch.wy * k; apply();
+  } else if (pts.size === 1) { tx += dx; ty += dy; apply(); }
+});
+function endPointer(e, cancelled) {
+  const f = pts.get(e.pointerId); if (!f) return;
+  pts.delete(e.pointerId);
+  clearTimeout(f.timer);
+  if (drag === f) { drag = null; drop(f.p, f.wx, f.wy); return; }
+  if (pinch && (pinch.a === f || pinch.b === f)) {
+    pinch = null;
+    for (const o of pts.values()) stopTap(o); // a finger left after a pinch pans
+  }
+  if (f.p) {
+    f.p.g.classList.remove('squish');
+    if (!f.moved && !cancelled) setOn(f.p, !f.p.on);
+  }
+  if (!pts.size) svg.classList.remove('panning');
+}
+svg.addEventListener('pointerup', e => endPointer(e, false));
+svg.addEventListener('pointercancel', e => endPointer(e, true));
+
+function drop(p, wx, wy) {
+  // Put the real button where the copy was let go, then slide it into its hole.
+  ghost && ghost.remove(); ghost = null;
+  moveTo(p, wx, wy, false);
+  p.g.classList.remove('carried');
+  gCells.appendChild(p.g); // safe now: the finger has lifted
+  p.g.getBoundingClientRect();
+  const t = target; target = null;
+  t && t.classList.remove('tgt');
+  let dest = null;
+  if (t) for (const [kk, s] of sockEls) if (s === t) dest = kk.split(',').map(Number);
+  if (dest && (dest[0] !== p.r || dest[1] !== p.c)) {
+    const other = at.get(key(...dest));
+    at.delete(key(p.r, p.c));
+    if (other) { place(other, p.r, p.c); moveTo(other, ...centre(other.r, other.c), true); } // swap: the other one slides over
+    place(p, ...dest);
+    buzz(10); save();
+  }
+  moveTo(p, ...centre(p.r, p.c), true);
+}
+
+svg.addEventListener('wheel', e => {
+  e.preventDefault(); hideHint();
+  zoomAt(e.clientX, e.clientY, k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+}, { passive: false });
+
+// ---------- header buttons ----------
+$('center').onclick = centreView;
+$('clear').onclick = () => { people.forEach(p => { if (p.on) setOn(p, false, true); }); save(); };
+let resetArmed = 0;
+$('reset').onclick = e => {
+  const b = e.currentTarget;
+  if (!resetArmed) { b.textContent = 'Sure?'; resetArmed = setTimeout(() => { b.textContent = 'Reset'; resetArmed = 0; }, 2500); return; }
+  clearTimeout(resetArmed); resetArmed = 0; b.textContent = 'Reset';
+  initialLayout();
+  people.forEach(p => { setOn(p, !!p.me, true); moveTo(p, ...centre(p.r, p.c), true); });
+  save(); centreView();
+};
+let vw = innerWidth, vh = innerHeight;
+addEventListener('resize', () => { tx += (innerWidth - vw) / 2; ty += (innerHeight - vh) / 2; vw = innerWidth; vh = innerHeight; apply(); });
+}
