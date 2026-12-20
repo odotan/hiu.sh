@@ -2,6 +2,12 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.2
+Two fixes.
+
+- **One tap to switch off:** after the page reopened, every hexagon that had been off was drawn as pressed in, even though it was really off. Tapping one then "switched it on" with no visible change, so it took a second tap to pop it out. Now each hexagon opens exactly as you left it, and one tap always changes it.
+- **No more wobble:** the whole grid shifted by about a pixel left and right whenever a hexagon moved, most of all a lit one. The cause: while any CSS animation runs inside the grid's SVG, Chrome draws the whole picture slightly off. Now every movement (pressing, popping out, the glow, sliding into place) is drawn frame by frame by the page itself, so the rest of the grid stays perfectly still. The grid also sits on whole pixels, and a lit hexagon's glow now stays around its own hole instead of spreading over the neighbours, so lighting one up doesn't flicker the lit ones next to it.
+
 ## v0.0.1
 First version of hiu.sh: a web page that needs no app, runs entirely in the browser, and uses nothing run by us.
 

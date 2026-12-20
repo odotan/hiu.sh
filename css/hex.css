@@ -22,30 +22,15 @@ button:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
 
 /* a button sitting in a socket */
 .cell{cursor:pointer}
-.cell.anim{transition:transform .36s cubic-bezier(.2,.8,.2,1)}
-.glow.anim{transition:transform .36s cubic-bezier(.2,.8,.2,1),opacity .18s}
-.btn{transform-box:fill-box;transform-origin:center;transition:transform .15s ease}
+.btn{transform-box:fill-box;transform-origin:center}
 .cell.lift .btn{transform:scale(1.12)}
+.glow{pointer-events:none}
 .cell.lift{cursor:grabbing}
 .cell.carried{opacity:0}
 #drag{pointer-events:none}
-.cap{transform-box:fill-box;transform-origin:center;transform:translateY(-4px);transition:transform .12s cubic-bezier(.3,1.7,.5,1)}
-.cell.squish .cap{transform:translateY(-1.5px) scale(.985);transition:transform .04s ease-out}
-.cell.on .cap{transform:translateY(1.5px) scale(.965);transition:transform .06s ease-in}
-.cell.on.squish .cap{transform:translateY(2.5px) scale(.95)}
-.shadow,.side{transition:opacity .07s}
-.cell.on .shadow,.cell.on .side{opacity:0}
-.cell.lift .shadow{opacity:1}
-.ins{opacity:0;transition:opacity .07s}
-.cell.on .ins{opacity:1}
-.face-on{opacity:0;transition:opacity .08s}
-.cell.on .face-on{opacity:1}
 .sheen{pointer-events:none}
-.cell text{fill:#ffffffa0;font-weight:700;font-size:13px;text-anchor:middle;dominant-baseline:central;pointer-events:none;transition:fill .12s}
+.cell text{fill:#ffffffa0;font-weight:700;font-size:13px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .cell.on text{fill:var(--ink-on)}
-.glow{opacity:0;transition:opacity .18s;pointer-events:none}
-.glow.on{opacity:1}
-@media (prefers-reduced-motion:reduce){.cap,.btn,.cell.anim,.glow.anim,.face-on,.glow{transition:none!important}}
 
 #tools{position:fixed;inset:auto 0 0 0;z-index:2;display:flex;justify-content:center;gap:8px;padding:8px calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));background:linear-gradient(#14121b00,#14121bee)}
 #backup.due{background:#ffd27a;color:#1b1424;border-color:#ffd27a}

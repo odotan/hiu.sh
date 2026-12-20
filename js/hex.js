@@ -88,7 +88,7 @@ function paint(id, h, sat) { // gradients for one light colour
   if (made.has(id)) return; made.add(id);
   grad('off-' + id, 'linearGradient', [[0, `hsl(${h} ${sat * .3}% 36%)`], [1, `hsl(${h} ${sat * .32}% 19%)`]], V);
   grad('on-' + id, 'radialGradient', [[0, `hsl(${h} ${sat}% 94%)`], [0.32, `hsl(${h} ${sat}% 74%)`], [0.8, `hsl(${h} ${sat * .95}% 55%)`], [1, `hsl(${h} ${sat * .9}% 42%)`]], { cx: .5, cy: .44, r: .62 });
-  grad('glow-' + id, 'radialGradient', [[0, `hsl(${h} ${sat}% 66% / .6)`], [0.4, `hsl(${h} ${sat}% 60% / .2)`], [1, `hsl(${h} ${sat}% 60% / 0)`]]);
+  grad('glow-' + id, 'radialGradient', [[0, `hsl(${h} ${sat}% 66% / .7)`], [0.62, `hsl(${h} ${sat}% 62% / .45)`], [1, `hsl(${h} ${sat}% 60% / 0)`]]);
 }
 
 // ---------- state ----------
@@ -119,7 +119,7 @@ if (saved && saved.pos) {
   }
   for (const p of later) { const free = SLOTS.find(([r, c]) => !at.has(key(r, c))); if (free) place(p, ...free); }
   // Early test saves did not store you (you were always on then).
-  const on = new Set(saved.on || []); people.forEach(p => { p.on = on.has(p.id) || (p.me && saved.v !== 2); });
+  const on = new Set(saved.on || []); people.forEach(p => { p.on = on.has(p.id) || (!!p.me && saved.v !== 2); });
 } else people.forEach(p => { p.on = !!p.me; });
 function save() {
   const pos = {}; people.forEach(p => { pos[p.id] = [p.r, p.c]; });
@@ -138,16 +138,16 @@ for (const [r, c] of SLOTS) {
 function build(p) {
   paint(p.id === 'me' ? 'me' : 'h' + p.h, p.h, p.sat);
   const pid = p.me ? 'me' : 'h' + p.h;
-  const glow = el('circle', { class: 'glow', r: S * 1.95, fill: `url(#glow-${pid})` }, gGlow);
+  const glow = el('circle', { class: 'glow', r: S * 1.15, fill: `url(#glow-${pid})` }, gGlow); // lights its own hole, not the neighbours
   const g = el('g', { class: 'cell', 'data-id': p.id }, gCells);
   g.style.setProperty('--ink-on', `hsl(${p.h} ${p.sat * .6}% 16%)`);
   const btn = el('g', { class: 'btn' }, g);
-  el('path', { class: 'shadow', d: PATH_CAP, fill: '#00000040', transform: 'translate(0 9) scale(1.06)' }, btn);
-  el('path', { class: 'shadow', d: PATH_CAP, fill: '#00000055', transform: 'translate(0 5)' }, btn);
+  const sh1 = el('path', { class: 'shadow', d: PATH_CAP, fill: '#00000040', transform: 'translate(0 9) scale(1.06)' }, btn);
+  const sh2 = el('path', { class: 'shadow', d: PATH_CAP, fill: '#00000055', transform: 'translate(0 5)' }, btn);
   const cap = el('g', { class: 'cap' }, btn);
-  el('path', { class: 'side', d: PATH_CAP, fill: `hsl(${p.h} ${p.sat * .25}% 9%)`, transform: 'translate(0 6)' }, cap);
+  const side = el('path', { class: 'side', d: PATH_CAP, fill: `hsl(${p.h} ${p.sat * .25}% 9%)`, transform: 'translate(0 6)' }, cap);
   el('path', { class: 'face-off', d: PATH_CAP, fill: `url(#off-${pid})` }, cap);
-  el('path', { class: 'face-on', d: PATH_CAP, fill: `url(#on-${pid})` }, cap);
+  const faceOn = el('path', { class: 'face-on', d: PATH_CAP, fill: `url(#on-${pid})` }, cap);
   el('path', { class: 'sheen', d: PATH_SHEEN, fill: 'url(#sheen)', transform: 'translate(0 -2)' }, cap);
   el('path', { d: PATH_CAP, fill: 'none', stroke: 'url(#rim)', 'stroke-width': 1.4 }, cap);
   el('text', {}, cap).textContent = p.name;
@@ -156,19 +156,75 @@ function build(p) {
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .32, 'stroke-width': 14, transform: 'translate(0 6)' }, ins);
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .45, 'stroke-width': 5, transform: 'translate(0 2.5)' }, ins);
   p.g = g; p.glow = glow;
+  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn };
+  p.v = { x: 0, y: 0, ty: -4, s: 1, on: 0, glow: 0 };
+  p.anim = {};
   setOn(p, p.on, true);
+  for (const k in p.anim) { p.v[k] = p.anim[k].to; } p.anim = {}; // start exactly in place
   moveTo(p, ...centre(p.r, p.c), false);
 }
-function moveTo(p, x, y, anim) {
-  for (const e of [p.g, p.glow]) {
-    e.classList.toggle('anim', !!anim);
-    e.style.transform = `translate(${x}px,${y}px)`;
+
+// ---------- motion ----------
+// Chrome draws the whole grid a fraction of a pixel off while any CSS transition is running inside
+// the SVG, so every hexagon wobbled when one was pressed. So all movement is drawn frame by frame
+// from here instead, and each frame is a still picture that Chrome draws in the same place.
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE = {
+  lin: t => t,
+  in: t => t * t,
+  out: t => 1 - (1 - t) * (1 - t) * (1 - t),
+  back: t => { const c = 2.4, u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; }, // small overshoot, like a button springing out
+};
+const moving = new Set(); let rafId = 0;
+function animate(p, k, to, ms, ease) {
+  if (REDUCED || !ms || !p.v) { p.v[k] = to; delete p.anim[k]; draw(p); return; }
+  if (p.anim[k] && p.anim[k].to === to) return;
+  if (!p.anim[k] && p.v[k] === to) return;
+  p.anim[k] = { from: p.v[k], to, t0: performance.now(), ms, ease };
+  moving.add(p);
+  if (!rafId) rafId = requestAnimationFrame(frame);
+}
+function frame(now) {
+  for (const p of moving) {
+    let busy = false;
+    for (const k in p.anim) {
+      const a = p.anim[k], t = Math.min(1, (now - a.t0) / a.ms);
+      p.v[k] = a.from + (a.to - a.from) * a.ease(t);
+      if (t >= 1) { p.v[k] = a.to; delete p.anim[k]; } else busy = true;
+    }
+    draw(p);
+    if (!busy) moving.delete(p);
   }
+  rafId = moving.size ? requestAnimationFrame(frame) : 0;
+}
+function draw(p) {
+  const v = p.v, e = p.el;
+  e.cap.setAttribute('transform', `translate(0 ${v.ty.toFixed(2)}) scale(${v.s.toFixed(4)})`);
+  for (const f of e.fade) f.style.opacity = (1 - v.on).toFixed(3);
+  e.ins.style.opacity = e.faceOn.style.opacity = v.on.toFixed(3);
+  p.glow.style.opacity = v.glow.toFixed(3);
+  p.g.style.transform = p.glow.style.transform = `translate(${v.x.toFixed(2)}px,${v.y.toFixed(2)}px)`;
+}
+// The button's shape follows its state: off stands up, on sits below the panel, and a finger on it
+// pushes it a little further in.
+function refresh(p) {
+  const ty = p.on ? (p.squish ? 2.5 : 1.5) : (p.squish ? -1.5 : -4);
+  const sc = p.on ? (p.squish ? .95 : .965) : (p.squish ? .985 : 1);
+  const [ms, ease] = p.squish ? [40, EASE.out] : p.on ? [60, EASE.in] : [130, EASE.back];
+  animate(p, 'ty', ty, ms, ease); animate(p, 's', sc, ms, ease);
+  animate(p, 'on', p.on ? 1 : 0, 70, EASE.lin);
+  animate(p, 'glow', p.on ? 1 : 0, 180, EASE.lin);
+}
+function setSquish(p, on) { if (p.squish !== on) { p.squish = on; refresh(p); } }
+function moveTo(p, x, y, anim) {
+  if (anim) { animate(p, 'x', x, 360, EASE.out); animate(p, 'y', y, 360, EASE.out); }
+  else { delete p.anim.x; delete p.anim.y; p.v.x = x; p.v.y = y; draw(p); }
 }
 function setOn(p, on, quiet) {
+  on = !!on; // always true or false, so the look and the state can't disagree
   p.on = on;
   p.g.classList.toggle('on', on);
-  p.glow.classList.toggle('on', on);
+  refresh(p);
   if (!quiet) { buzz(on ? 12 : 6); save(); }
   onPeople();
   $('count').textContent = people.filter(q => q.on).length + ' on';
@@ -197,7 +253,8 @@ function onPeople() { document.dispatchEvent(new Event('hiush:people')); }
 
 // ---------- view: pan and zoom ----------
 let tx = 0, ty = 0, k = 1;
-function apply() { world.setAttribute('transform', `translate(${tx} ${ty}) scale(${k})`); }
+// Whole pixels for the view's offset, so the grid never shifts by a fraction of a pixel when a button moves.
+function apply() { world.setAttribute('transform', `translate(${Math.round(tx)} ${Math.round(ty)}) scale(${k})`); }
 function centreView() {
   k = Math.max(MIN_K, Math.min(1, innerWidth / (W * 6.2), innerHeight / (ROW * 7.2)));
   tx = innerWidth / 2; ty = innerHeight / 2 + 20; apply();
@@ -230,26 +287,26 @@ svg.addEventListener('pointerdown', e => {
   const f = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, p, moved: false, timer: 0 };
   pts.set(e.pointerId, f);
   if (p && !drag) {
-    p.g.classList.add('squish');
+    setSquish(p, true);
     f.timer = setTimeout(() => startDrag(f), HOLD_MS);
   }
 });
 function stopTap(f) {
   clearTimeout(f.timer);
-  if (f.p) f.p.g.classList.remove('squish');
+  if (f.p) setSquish(f.p, false);
   f.moved = true;
 }
 function startDrag(f) {
   if (f.moved || drag || pinch || !pts.has(f.id)) return;
   for (const o of pts.values()) if (o !== f) return; // only with one finger down
   const p = f.p;
-  p.g.classList.remove('squish');
+  setSquish(p, false);
   drag = f;
   // The finger stays on the original button, which is left where it is (moving it in
   // the page would make some phones drop the touch). A copy follows the finger.
   ghost = p.g.cloneNode(true);
-  ghost.classList.remove('squish', 'anim');
   ghost.classList.add('lift');
+  ghost.querySelectorAll('.shadow').forEach(x => { x.style.opacity = '1'; });
   gDrag.appendChild(ghost);
   p.g.classList.add('carried');
   gGlow.appendChild(p.glow);
@@ -259,7 +316,8 @@ function startDrag(f) {
 function dragTo(x, y) {
   const p = drag.p, [wx, wy] = toWorld(x, y);
   drag.wx = wx; drag.wy = wy;
-  for (const e of [ghost, p.glow]) { e.classList.remove('anim'); e.style.transform = `translate(${wx}px,${wy}px)`; }
+  ghost.style.transform = `translate(${wx}px,${wy}px)`;
+  delete p.anim.x; delete p.anim.y; p.v.x = wx; p.v.y = wy; p.glow.style.transform = ghost.style.transform;
   const [r, c] = pointToOffset(wx, wy), kk = key(r, c);
   const t = SLOT_SET.has(kk) ? sockEls.get(kk) : null;
   if (t !== target) { target && target.classList.remove('tgt'); target = t; t && t.classList.add('tgt'); }
@@ -299,7 +357,7 @@ function endPointer(e, cancelled) {
     for (const o of pts.values()) stopTap(o); // a finger left after a pinch pans
   }
   if (f.p) {
-    f.p.g.classList.remove('squish');
+    setSquish(f.p, false);
     if (!f.moved && !cancelled) setOn(f.p, !f.p.on);
   }
   if (!pts.size) svg.classList.remove('panning');
