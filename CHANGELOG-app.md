@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.3
+hiu.sh now lives only at https://hiu.sh/. The link preview (its address and picture) points there, and so does the README. The CNAME file that tells GitHub Pages to use the hiu.sh domain is kept in the project.
+
 ## v0.0.2
 Two fixes.
 

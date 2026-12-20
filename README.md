@@ -15,4 +15,4 @@ Web app, client side only, no build step and no outside libraries.
 
 The hex layout follows the ANY.network iOS app (github.com/ODOTAN/ANY.network-iOS at f738dcc): `HexLayout.swift`, `HexagonShape.swift`, `GridPriorityManager.swift`, `ScrollableHexGrid.swift` and `HexagonSwapAnimationOverlay.swift`.
 
-To try it, open `index.html` in a browser, or serve the folder with any static server. With GitHub Pages on (deploy from the main branch, root folder), it is at https://odotan.github.io/hiu.sh/
+To try it, open `index.html` in a browser, or serve the folder with any static server. It lives at https://hiu.sh/ (GitHub Pages from the main branch, root folder, with the custom domain in the CNAME file).
