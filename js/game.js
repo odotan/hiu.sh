@@ -154,6 +154,18 @@ const ended = g => !!(g.anchor && g.anchor.btc && tips.btc && tips.btc.h - g.anc
 // ---------- games ----------
 let games = {}, seen = [];
 try { games = JSON.parse(localStorage.getItem(GAMES_KEY) || '{}'); seen = JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch (e) {}
+// v0.0.30 fresh start (Ofir, 2026-12-23): once on every phone, all points, games and their histories
+// are cleared, and presses sent before this moment are ignored, so from now on every point can be
+// verified. Your key, the people on your grid, your Work level and Alerts stay.
+try {
+  if (!localStorage.getItem('hiush.fresh.v30')) {
+    games = {}; seen = [];
+    SINCE = Math.floor(Date.now() / 1000);
+    localStorage.setItem('hiush.since', String(SINCE));
+    localStorage.setItem('hiush.fresh.v30', '1');
+    localStorage.setItem(GAMES_KEY, '{}'); localStorage.setItem(SEEN_KEY, '[]');
+  }
+} catch (e) {}
 const saveGames = () => { try { localStorage.setItem(GAMES_KEY, JSON.stringify(games)); localStorage.setItem(SEEN_KEY, JSON.stringify(seen.slice(-500))); } catch (e) {} };
 const groupId = members => N.shortId([...members].sort().join(',')); // the same on every member's phone
 function gameFor(members) {
@@ -328,8 +340,9 @@ function receive(w) {
   if (stale) { dropped++; const ls = liveStamp(); if (ls) d.stamp = ls; }
   for (const pub of d.group) if (pub !== me.pub && !personOf(pub)) grid.addPerson(pub, 'new ' + N.npub(pub).slice(5, 9));
   // v0.0.26: the press must carry its public record with valid proof of work, and the sealed opening
-  // must match the record's commitment and block stamps. One without a record (an older version)
-  // still moves the turn but earns no points.
+  // must match the record's commitment and block stamps. Since the v0.0.30 fresh start, a press
+  // without a record (from an older version) is ignored, so every point can be verified.
+  if (!d.rec) { dropped++; saveGames(); return; }
   let worked = false;
   if (d.rec) {
     const c = W.check(d.rec), o = d.open || {};

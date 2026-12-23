@@ -2,6 +2,10 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.30
+- **Fresh start for points:** once on every phone that loads this version, all points, games and game histories are cleared, and presses sent before that moment are ignored. From now on every point can be checked with Verify. Your key, the people on your grid, your Work level and your Alerts setting stay as they are.
+- Presses from versions without proof of work are now ignored completely, instead of moving the turn with no points.
+
 ## v0.0.29
 - **Alerts when hiu.sh is closed, with no server of ours:** with Alerts on, your browser makes a push subscription with its maker's free push service, under a key pair made on your phone. The subscription address and the key go only to the people you play with, inside the sealed part of your presses. When one of them presses, their browser sends an empty "new HiU" straight to that push service, which wakes your phone with a "New HiU" notification. It carries nothing, so it doesn't say who pressed; opening hiu.sh shows that.
 - Where it works: only where the push service accepts a request straight from a web page. Google's service, used by Chrome, Edge and most Android phones, refuses it (checked), so those phones get alerts only while hiu.sh is open. Firefox and Safari (iPhone with hiu.sh on the Home Screen) haven't been tested yet.
