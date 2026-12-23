@@ -151,12 +151,13 @@ function build(p) {
   el('path', { class: 'sheen', d: PATH_SHEEN, fill: 'url(#sheen)', transform: 'translate(0 -2)' }, cap);
   el('path', { d: PATH_CAP, fill: 'none', stroke: 'url(#rim)', 'stroke-width': 1.4 }, cap);
   el('text', {}, cap).textContent = p.name;
+  const pts = el('text', { class: 'pts', y: 17 }, cap); // points while a game with them runs, filled in by js/game.js
   // shadow the socket's top edge throws onto a pressed-in button
   const ins = el('g', { class: 'ins', 'clip-path': 'url(#sockClip)' }, btn);
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .32, 'stroke-width': 14, transform: 'translate(0 6)' }, ins);
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .45, 'stroke-width': 5, transform: 'translate(0 2.5)' }, ins);
   p.g = g; p.glow = glow;
-  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn };
+  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn, pts };
   p.v = { x: 0, y: 0, ty: -4, s: 1, on: 0, glow: 0 };
   p.anim = {};
   setOn(p, p.on, true);
@@ -236,7 +237,9 @@ people.forEach(build);
 // Used by js/game.js: who is on the grid, and adding a real person by their address.
 window.HIUSH_GRID = {
   people,
-  setOn(p, on) { setOn(p, on); },
+  setOn(p, on, quiet) { setOn(p, on, quiet); },
+  setLabel(p, text) { if (p.el && p.el.pts.textContent !== text) p.el.pts.textContent = text; },
+  onTap: null, // js/game.js sets this: a tap on a real person's hexagon is a move in the game with them
   addPerson(pub, name) {
     const id = 'k' + pub.slice(0, 16);
     if (byId.has(id)) return byId.get(id);
@@ -359,7 +362,10 @@ function endPointer(e, cancelled) {
   }
   if (f.p) {
     setSquish(f.p, false);
-    if (!f.moved && !cancelled) setOn(f.p, !f.p.on);
+    if (!f.moved && !cancelled) {
+      if (f.p.pub && window.HIUSH_GRID.onTap) window.HIUSH_GRID.onTap(f.p); // the game decides: it can only switch on
+      else setOn(f.p, !f.p.on);
+    }
   }
   if (!pts.size) svg.classList.remove('panning');
 }
@@ -394,14 +400,14 @@ svg.addEventListener('wheel', e => {
 
 // ---------- header buttons ----------
 $('center').onclick = centreView;
-$('clear').onclick = () => { people.forEach(p => { if (p.on) setOn(p, false, true); }); save(); };
+$('clear').onclick = () => { people.forEach(p => { if (p.on && !p.pub) setOn(p, false, true); }); save(); }; // a game hexagon goes off only when they reply
 let resetArmed = 0;
 $('reset').onclick = e => {
   const b = e.currentTarget;
   if (!resetArmed) { b.textContent = 'Sure?'; resetArmed = setTimeout(() => { b.textContent = 'Reset'; resetArmed = 0; }, 2500); return; }
   clearTimeout(resetArmed); resetArmed = 0; b.textContent = 'Reset';
   initialLayout();
-  people.forEach(p => { setOn(p, !!p.me, true); moveTo(p, ...centre(p.r, p.c), true); });
+  people.forEach(p => { if (!p.pub) setOn(p, !!p.me, true); moveTo(p, ...centre(p.r, p.c), true); });
   save(); centreView();
 };
 let vw = innerWidth, vh = innerHeight;

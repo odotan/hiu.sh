@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="css/hex.css">
 <script>
   // Version: PAGE_VERSION is the only place it is written.
-  window.PAGE_VERSION = 'v0.0.4';
+  window.PAGE_VERSION = 'v0.0.5';
   document.title = 'hiu.sh (' + window.PAGE_VERSION + ')';
 </script>
 </head>
@@ -117,7 +117,7 @@
     <input id="addA" type="text" placeholder="npub1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Their hiu.sh address">
     <input id="addName" type="text" placeholder="Name on the hexagon" maxlength="12" autocomplete="off" aria-label="Name on the hexagon">
     <p id="addMsg" class="small"></p>
-    <div class="row"><button id="addGo" class="main" type="button">Add and play</button></div>
+    <div class="row"><button id="addGo" class="main" type="button">Add</button></div>
   </section>
 </div>
 <script src="js/hex.js"></script>
@@ -156,5 +156,6 @@
 </script>
 <script type="module" src="js/key.js"></script>
 <script type="module" src="js/game.js"></script>
+<div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

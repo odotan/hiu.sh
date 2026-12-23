@@ -2,6 +2,17 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.5
+The hexagon is the move.
+
+- **Tap to send:** tapping a person's hexagon now sends them a HiU. Before, a tap only lit the hexagon on your own phone and nothing was sent unless you pressed Send HiU in Play, which is why the other phone showed nothing.
+- **It stays pressed:** once you send, their hexagon sinks in, lights up and shows your points counting (+12 and so on). You can't press it again or switch it off; a tap only reminds you that you're waiting for them.
+- **Their turn:** on their phone your hexagon stands out, dark. When they tap it, theirs sinks in and starts counting, yours pops out and goes dark, and the points it counted are added to your score, shown on the hexagon.
+- **Getting through:** some relays only hand these messages to their recipient after the phone proves who it is (NIP-42). The app now answers that check and asks again, so those relays deliver too.
+- **Telling you what happened:** a short note at the bottom says how many relays took each HiU, names a relay that refused, says which block source is still loading, and says when a HiU arrives or came too late.
+- **Add:** after a scan, Add puts them on the grid and tells you to tap their hexagon; it no longer opens Play.
+- Clear and Reset leave game hexagons alone, since only the other player's reply switches one off.
+
 ## v0.0.4
 Start a game by scanning a code.
 

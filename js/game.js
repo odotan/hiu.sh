@@ -106,7 +106,7 @@ const nameOf = pub => pub === me.pub ? 'You' : (personOf(pub) ? personOf(pub).na
 let me = null, relays = null, relayCount = [0, N.RELAYS.length], dropped = 0, current = null, unseen = 0;
 
 function sendHiu(g) {
-  const s = stamp(); if (!s) return 'Still getting the latest blocks. Try again in a moment.';
+  const s = stamp(); if (!s) return 'Still getting the latest blocks (waiting on ' + ['sol', 'eth', 'btc'].filter(k => !tips[k]).map(k => ({ sol: 'Solana', eth: 'Ethereum', btc: 'Bitcoin' })[k]).join(', ') + '). Try again in a moment.';
   if (ended(g)) { g.holder = null; g.anchor = null; }
   let credit = null;
   if (g.holder && g.holder !== me.pub) {
@@ -117,15 +117,65 @@ function sendHiu(g) {
   g.turn += 1; g.holder = me.pub; g.anchor = s;
   const data = { app: 'hiu.sh', v: 1, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit };
   const exp = Math.floor(Date.now() / 1000) + EXPIRY_S;
-  for (const to of g.members) if (to !== me.pub) relays.publish(N.wrap(data, me.priv, to, exp));
+  const track = { to: g.members.filter(x => x !== me.pub), took: new Set(), refused: new Map(), t0: Date.now() };
+  for (const to of track.to) { const id = relays.publish(N.wrap(data, me.priv, to, exp)); outbox.set(id, track); }
+  lastSend = track;
   saveGames(); paint();
   return '';
+}
+// What the relays said about each HiU sent, so the phone can tell you whether it got out.
+const outbox = new Map(); let lastSend = null;
+function onOk(id, url, ok, msg) {
+  const t = outbox.get(id); if (!t) return;
+  if (ok) t.took.add(url); else t.refused.set(url, msg);
+  if (t === lastSend) showSent(t);
+}
+function showSent(t) {
+  const who = t.to.map(nameOf).join(', ');
+  const n = new Set([...t.took].map(u => u)).size;
+  toast(n ? 'Sent to ' + who + '. ' + n + ' of ' + N.RELAYS.length + ' relays took it.'
+    : t.refused.size ? 'No relay took it: ' + [...t.refused.values()][0].slice(0, 80) : 'Sending to ' + who + '…');
+}
+let toastTimer = 0;
+function toast(text, ms = 3500) {
+  const el = $('toast'); if (!el) return;
+  el.textContent = text; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+
+// ---------- the hexagon is the move ----------
+// Tap a person's hexagon to send them a HiU: it sinks in, lights up and your points start counting
+// on it. You can't press it again or switch it off. When they press theirs back, yours pops out and
+// goes dark, and the points it counted are added to your score.
+function tapPerson(p) {
+  if (!me || !relays) return;
+  const g = gameFor([me.pub, p.pub]);
+  if (g.holder === me.pub && !ended(g)) { buzz(6); toast('Waiting for ' + p.name + ' to press back.'); return; }
+  const err = sendHiu(g);
+  if (err) { buzz(6); toast(err); return; }
+  current = g.id;
+  grid.setOn(p, true);
+  toast('Sending to ' + p.name + '…');
+  setTimeout(() => { if (lastSend && !lastSend.took.size && Date.now() - lastSend.t0 > 7000) toast('No relay has taken it yet. Check the connection; relays ' + relayCount[0] + ' of ' + relayCount[1] + ' connected.', 6000); }, 8000);
+}
+grid.onTap = tapPerson;
+function syncHexes() {
+  for (const p of grid.people) {
+    if (!p.pub) continue;
+    const g = games[groupId([me.pub, p.pub])];
+    const on = !!(g && g.holder === me.pub && !ended(g));
+    if (p.on !== on) grid.setOn(p, on, true);
+    const mine = g ? g.scores[me.pub] || 0 : 0;
+    const live = on && g.anchor && stamp() ? points(g.anchor, stamp()) : null;
+    grid.setLabel(p, live !== null ? '+' + live : on ? '+0' : mine ? mine + ' pts' : '');
+  }
 }
 
 const waiting = [];
 function receive(w) {
   if (seen.includes(w.id) || !me) return;
-  if (!tips.eth) { if (!waiting.some(x => x.id === w.id)) waiting.push(w); return; } // check freshness once blocks are known
+  if (!tips.eth) { if (!waiting.some(x => x.id === w.id)) { let ours = false; try { const m0 = N.unwrap(w, me.priv); ours = !!(m0.data && m0.data.app === 'hiu.sh'); } catch (e) {} if (!ours) return; waiting.push(w); toast('A HiU arrived. Checking it as soon as the latest Ethereum block loads.'); } return; } // check freshness once blocks are known
   let m;
   try { m = N.unwrap(w, me.priv); } catch (e) { return; }
   seen.push(w.id);
@@ -136,14 +186,17 @@ function receive(w) {
   if (!d.group.includes(m.from) || !d.group.includes(me.pub) || !d.group.every(N.validPub)) { saveGames(); return; }
   // freshness check
   const ref = now - m.at < 60 ? tips.eth.n : tips.eth.n - Math.floor((now - m.at) / ETH_S);
-  if (d.stamp.eth.n < ref - SLACK) { dropped++; saveGames(); paint(); return; }
+  if (d.stamp.eth.n < ref - SLACK) { dropped++; saveGames(); paint(); toast('A HiU from ' + nameOf(m.from) + ' came too late and was thrown away.'); return; }
   for (const pub of d.group) if (pub !== me.pub && !personOf(pub)) grid.addPerson(pub, 'new ' + N.npub(pub).slice(5, 9));
   const g = gameFor(d.group);
-  if (g.holder && g.holder !== m.from && g.anchor) g.scores[g.holder] = (g.scores[g.holder] || 0) + points(g.anchor, d.stamp);
+  let mine = null;
+  if (g.holder && g.holder !== m.from && g.anchor) { const pts = points(g.anchor, d.stamp); g.scores[g.holder] = (g.scores[g.holder] || 0) + pts; if (g.holder === me.pub) mine = pts; }
   g.holder = m.from; g.anchor = d.stamp; g.turn = Math.max(g.turn + 1, d.turn | 0);
   if (!current) current = g.id;
   unseen++;
   saveGames(); paint();
+  buzz(15);
+  toast(nameOf(m.from) + ' pressed' + (mine !== null ? ' back. +' + mine + ' points to you.' : '. Your turn: tap their hexagon.'));
 }
 
 // ---------- the Play panel ----------
@@ -166,6 +219,7 @@ function trayHtml(g) {
 const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function paint() {
   if (!me) return;
+  syncHexes();
   $('play').hidden = !(selectedMembers().real.length || Object.keys(games).length);
   $('play').textContent = unseen ? 'Play (' + unseen + ')' : 'Play';
   if ($('gameSheet').hidden) return;
@@ -202,7 +256,9 @@ $('send').onclick = () => {
   let g = games[current];
   if (!g && sel.real.length) { g = gameFor([me.pub, ...sel.real]); current = g.id; }
   if (!g) return;
-  $('sendMsg').textContent = sendHiu(g) || 'Sent to ' + (g.members.length - 1) + (g.members.length > 2 ? ' people.' : ' person.');
+  const err = sendHiu(g);
+  $('sendMsg').textContent = err || 'Sending to ' + (g.members.length - 1) + (g.members.length > 2 ? ' people.' : ' person.');
+  if (!err) toast('Sending…');
 };
 
 // ---------- adding a person: your code to scan, and a scanner for theirs ----------
@@ -246,7 +302,7 @@ function found(text) {
   $('addA').value = N.npub(pub);
   const known = personOf(pub);
   $('addName').value = known ? known.name : '';
-  $('addMsg').textContent = known ? 'You already have ' + known.name + '. Tap Add and play.' : 'Got it. Give them a name, then tap Add and play.';
+  $('addMsg').textContent = known ? 'You already have ' + known.name + '. Tap Add.' : 'Got it. Give them a name, then tap Add.';
   if (!known) $('addName').focus();
   buzzOnce();
   return true;
@@ -295,18 +351,16 @@ $('addGo').onclick = () => {
   const name = $('addName').value.trim().slice(0, 12) || 'friend';
   const p = grid.addPerson(pub, name);
   if (!p) { $('addMsg').textContent = 'The grid is full.'; return; }
-  if (!p.on) grid.setOn(p, true);
   closeAdd();
-  // straight to a game with them
-  const g = gameFor([me.pub, pub]); current = g.id; saveGames();
-  $('gameSheet').hidden = false; startPolling(); paint();
+  paint();
+  toast('Tap ' + p.name + '\u2019s hexagon to send your first HiU.', 5000);
 };
 
 // ---------- start ----------
 function start() {
   me = window.HIUSH_KEY;
-  relays = N.pool(receive, (n, all) => { relayCount = [n, all]; paint(); });
-  relays.subscribe({ kinds: [1059], '#p': [me.pub], since: Math.floor(Date.now() / 1000) - 2 * 86400 });
+  relays = N.pool(receive, (n, all) => { relayCount = [n, all]; paint(); }, me.priv, onOk);
+  relays.subscribe(() => ({ kinds: [1059], '#p': [me.pub], since: Math.floor(Date.now() / 1000) - 2 * 86400 }));
   startPolling();
   paint();
   setInterval(paint, 1000);

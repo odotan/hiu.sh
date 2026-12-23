@@ -111,23 +111,53 @@ export const deletion = (wrapId, priv) => sign({ created_at: now(), kind: 5, tag
 
 // ---------- relays ----------
 export const RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://nostr.mom'];
-export function pool(onEvent, onStatus) {
+// Some relays only hand gift wraps to their recipient after the phone proves who it is (NIP-42),
+// so the pool answers a relay's AUTH challenge with a signed kind 22242 event, then asks again.
+// onOk(eventId, relayUrl, accepted, message) reports what each relay said about each event sent.
+export function pool(onEvent, onStatus, priv, onOk) {
   const conns = new Map(); let filter = null;
   const status = () => onStatus && onStatus([...conns.values()].filter(c => c.ws.readyState === 1).length, RELAYS.length);
+  const req = () => JSON.stringify(['REQ', 'hiush', typeof filter === 'function' ? filter() : filter]);
   function open(url) {
     let ws;
     try { ws = new WebSocket(url); } catch (e) { return; }
-    const c = { ws, url, wait: [] };
+    const c = { ws, url, wait: [], sent: new Map(), authId: null, authed: false };
     conns.set(url, c);
-    ws.onopen = () => { status(); if (filter) ws.send(JSON.stringify(['REQ', 'hiush', filter])); c.wait.splice(0).forEach(m => ws.send(m)); };
-    ws.onmessage = m => { try { const d = JSON.parse(m.data); if (d[0] === 'EVENT' && d[2]) onEvent(d[2], url); } catch (e) {} };
+    ws.onopen = () => { status(); if (filter) ws.send(req()); c.wait.splice(0).forEach(m => ws.send(m)); };
+    ws.onmessage = m => {
+      let d; try { d = JSON.parse(m.data); } catch (e) { return; }
+      if (d[0] === 'EVENT' && d[2]) { try { onEvent(d[2], url); } catch (e) {} }
+      else if (d[0] === 'AUTH' && typeof d[1] === 'string' && priv) {
+        const ev = sign({ created_at: now(), kind: 22242, tags: [['relay', url], ['challenge', d[1]]], content: '' }, priv);
+        c.authId = ev.id; ws.send(JSON.stringify(['AUTH', ev]));
+      } else if (d[0] === 'OK') {
+        const msg = String(d[3] || '');
+        if (d[1] === c.authId) { // signed in: ask again for what this relay held back
+          c.authed = !!d[2];
+          if (d[2]) { if (filter) ws.send(req()); for (const [id, s] of c.sent) if (s.retry) { s.retry = false; ws.send(s.msg); } }
+          return;
+        }
+        const s = c.sent.get(d[1]);
+        if (s && !d[2] && /^auth-required/.test(msg) && !c.authed) { s.retry = true; return; }
+        if (onOk) onOk(d[1], url, !!d[2], msg);
+      } else if (d[0] === 'CLOSED' && d[1] === 'hiush' && /^auth-required/.test(String(d[2] || ''))) {
+        /* the relay asks for AUTH first; the REQ is sent again once it is done */
+      }
+    };
     ws.onclose = () => { status(); setTimeout(() => open(url), 5000 + Math.random() * 5000); };
     ws.onerror = () => {};
   }
   RELAYS.forEach(open);
-  function send(msg) { const s = JSON.stringify(msg); for (const c of conns.values()) c.ws.readyState === 1 ? c.ws.send(s) : c.wait.push(s); }
   return {
-    subscribe(f) { filter = f; for (const c of conns.values()) if (c.ws.readyState === 1) c.ws.send(JSON.stringify(['REQ', 'hiush', f])); },
-    publish(ev) { send(['EVENT', ev]); },
+    subscribe(f) { filter = f; for (const c of conns.values()) if (c.ws.readyState === 1) c.ws.send(req()); },
+    publish(ev) {
+      const msg = JSON.stringify(['EVENT', ev]);
+      for (const c of conns.values()) {
+        c.sent.set(ev.id, { msg, retry: false });
+        if (c.sent.size > 200) c.sent.delete(c.sent.keys().next().value);
+        c.ws.readyState === 1 ? c.ws.send(msg) : c.wait.push(msg);
+      }
+      return ev.id;
+    },
   };
 }
