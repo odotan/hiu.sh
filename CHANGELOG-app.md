@@ -2,6 +2,11 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.29
+- **Alerts when hiu.sh is closed, with no server of ours:** with Alerts on, your browser makes a push subscription with its maker's free push service, under a key pair made on your phone. The subscription address and the key go only to the people you play with, inside the sealed part of your presses. When one of them presses, their browser sends an empty "new HiU" straight to that push service, which wakes your phone with a "New HiU" notification. It carries nothing, so it doesn't say who pressed; opening hiu.sh shows that.
+- Where it works: only where the push service accepts a request straight from a web page. Google's service, used by Chrome, Edge and most Android phones, refuses it (checked), so those phones get alerts only while hiu.sh is open. Firefox and Safari (iPhone with hiu.sh on the Home Screen) haven't been tested yet.
+- Turning Alerts off stops sending your subscription to others.
+
 ## v0.0.28
 - **Alerts:** a new Alerts button in the bottom bar turns on browser notifications. While hiu.sh is open, even in another tab or behind another window, a press that arrives shows a system notification ("Bea pressed. You got 22 points. Your turn.") and buzzes where the phone allows it. Tapping it brings hiu.sh to the front. No server is involved: it uses the same live relay connection as the game. When you're already looking at hiu.sh, the button shows the press as before and no notification pops up.
 - Limits: when the phone closes or freezes the app (closed tab, phone asleep, iPhone in the background), nothing arrives until hiu.sh is opened again. On iPhone, notifications work only when hiu.sh is added to the Home Screen.
