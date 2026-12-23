@@ -9,6 +9,8 @@ Web app, client side only, no build step and no outside libraries.
 - `js/nostr.js` is a small Nostr client (NIP-01, 06, 09, 19, 40, 44 and 59). `js/game.js` is the game data layer: a tap on a person's hexagon sends them a HiU and it stays lit and counting until they tap back; groups, block stamps, points, the tray and the Play and Add panels. Add shows a QR code of your public hiu.sh address (never a private key) and scans the other player's code with the camera or from a photo.
 - `js/pop.js` turns the Back up, Add and Play panels into pop-ups that zoom the grid into one hexagon (two zoom levels, close and loose).
 - `js/update.js` checks every 5 seconds for a newer version of hiu.sh and reloads the page when there is one.
+- `js/work.js` is the proof of work: every press's ID is a SHA-256 hash, in base64url, that must start with "hiu" (about 262,000 tries, roughly a second on a current phone), plus the extra level the receiver asks for. Checking a press takes one hash.
+- `explorer.html` and `js/explorer.js` list every public press record heard on the relays over the last 150 Bitcoin blocks, check each one's proof of work, show its link to the last press its phone heard, and give a Merkle root per Bitcoin block.
 - `js/poem.js` and `dictionaries/` are the poem generator, copied unchanged from the phrase-to-seed project.
 - `external/` holds the outside libraries (noble, scure and paulmillr-qr), unmodified, with `SOURCES.md`, `HASHES.sha256` and `VERIFY.md` to check them.
 - `PAGE_VERSION` near the top of `index.html` is the only place the version is written.

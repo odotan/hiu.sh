@@ -286,6 +286,12 @@ window.HIUSH_GRID = {
   },
   setCounter(p, v) { setCounter(p, v); },
   setSweep(p, t0, ms) { setSweep(p, t0, ms); },
+  setProgress(p, f) { // the proof of work filling the button, one sixth at a time (null clears it)
+    if (!p.el) return;
+    if (f === null || f === undefined) { if (!p.sweep) p.el.sweep.setAttribute('d', ''); return; }
+    sweeping.delete(p); p.sweep = null;
+    p.el.sweep.setAttribute('d', sweepPath(Math.min(1, Math.max(1 / 6, Math.ceil(Math.min(f, 0.999) * 6) / 6))));
+  },
   setLabel(p, text) { if (p.el && p.el.pts.textContent !== text) p.el.pts.textContent = text; },
   onTap: null, // js/game.js sets this: a tap on a real person's hexagon is a move in the game with them
   addPerson(pub, name) {

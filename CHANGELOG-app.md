@@ -2,6 +2,14 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.26
+- **Proof of work on every press:** before a press goes out, the phone does a fixed amount of work: it searches for a hash of the press that starts with "hiu". That's the same for every phone, about a second on a current one, longer on older phones and shorter on newer ones. The button fills a sixth at a time while it works, like the six petals in the ANY.network doc. The other phone checks the work with a single hash and ignores presses that fail.
+- **Your required level:** a new Work button in the bottom bar sets how much work you ask of people you don't play with yet. Each tap doubles it, up to 32 times, then starts over; the button shows how long that takes on your phone. Your level travels with your presses, so the people you play with do the right amount for you.
+- **Public press records:** every press also posts a public record with its "hiu" ID, its Solana, Ethereum and Bitcoin blocks, the level, and the ID of the last press your phone heard on the network, from any game. It's signed with a one-time key and carries only a hash of the private details, so nobody can tell who played whom. Records leave the relays after about 30 hours.
+- **Explorer page:** the new Explorer button opens a page listing every press heard over the last 150 Bitcoin blocks, grouped by Bitcoin block, newest first, each ID visibly starting with "hiu". Every record's proof of work is checked in the browser. Tap a press to see its blocks and follow its link to the last press its phone heard, or the presses that heard it. Each Bitcoin block shows a Merkle root over its press IDs.
+- **A new Solana block before each reply:** a reply has to cite a newer Solana block than the press it answers, so presses are at least one Solana block (about 0.4 seconds) apart. The phone waits for that block if needed; a reply that doesn't meet it earns no points.
+- A press from an older version (without proof of work) still moves the turn but earns no points.
+
 ## v0.0.25
 - **Your total always shows:** while your button is pressed and the counter is rolling, your total points with that person now stay on the button too, on their own line under the counter. The name and counter move up a little to make room.
 

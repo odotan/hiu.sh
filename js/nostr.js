@@ -89,6 +89,12 @@ export function decrypt(payload, ck) {
 
 // ---------- NIP-59 gift wraps ----------
 export const DATA_KIND = 2026; // hiu.sh game data inside the seal; chat apps don't show it as text
+// The public record of each press (proof of work, block stamps, link to the last press heard), signed
+// by a one-time key so it can't be tied to a player. Tagged t=hiush so the explorer can find them all.
+export const PRESS_KIND = 2027;
+export function pressEvent(rec, expiresAt) {
+  return sign({ created_at: now(), kind: PRESS_KIND, tags: [['t', 'hiush'], ['expiration', String(expiresAt)]], content: JSON.stringify(rec) }, rand(32));
+}
 export function wrap(data, priv, toPub, expiresAt) {
   const me = hex(schnorr.getPublicKey(priv));
   const rumor = { pubkey: me, created_at: now(), kind: DATA_KIND, tags: [['p', toPub]], content: JSON.stringify(data) };
@@ -121,7 +127,7 @@ export function pool(onEvent, onStatus, priv, onOk) {
   // sent into it would otherwise be lost (Ofir, 2026-12-23: both sides stuck pressed after sleep).
   const unacked = new Map(RELAYS.map(u => [u, new Map()]));
   const status = () => onStatus && onStatus([...conns.values()].filter(c => c.ws.readyState === 1).length, RELAYS.length);
-  const req = () => JSON.stringify(['REQ', 'hiush', typeof filter === 'function' ? filter() : filter]);
+  const req = () => { const f = typeof filter === 'function' ? filter() : filter; return JSON.stringify(['REQ', 'hiush', ...(Array.isArray(f) ? f : [f])]); }; // one filter or several
   function open(url) {
     let ws;
     try { ws = new WebSocket(url); } catch (e) { return; }

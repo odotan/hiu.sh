@@ -23,6 +23,7 @@
    Block stamps come from public sources with no account: mempool.space (Bitcoin),
    ethereum-rpc.publicnode.com (Ethereum) and api.mainnet-beta.solana.com (Solana). */
 import * as N from './nostr.js';
+import * as W from './work.js';
 import encodeQR from '@paulmillr/qr';
 import decodeQR from '@paulmillr/qr/decode.js';
 
@@ -164,9 +165,38 @@ const nameOf = pub => pub === me.pub ? 'You' : (personOf(pub) ? personOf(pub).na
 
 let me = null, relays = null, relayCount = [0, N.RELAYS.length], dropped = 0, current = null, unseen = 0;
 
-function sendHiu(g) {
-  const s = stamp() || { sol: null, eth: null, btc: null, at: Math.floor(Date.now() / 1000) };
+// ---------- proof of work and the public record (v0.0.26) ----------
+// Each press does a fixed amount of work (js/work.js): its ID must start with "hiu", plus the extra
+// level the receiver asks for. The public record links to the last press this phone heard on the
+// network, from any game, and is signed by a one-time key. The private part (who it's for, which
+// press it answers) stays sealed; the record only carries a hash of it.
+let lastHeard = '', lastHeardAt = 0, perSec = 0;
+let myLevel = 0; try { myLevel = +localStorage.getItem('hiush.level') || 0; } catch (e) {}
+let levels = {}; try { levels = JSON.parse(localStorage.getItem('hiush.levels') || '{}'); } catch (e) {}
+const saveLevels = () => { try { localStorage.setItem('hiush.levels', JSON.stringify(levels)); localStorage.setItem('hiush.level', String(myLevel)); } catch (e) {} };
+function hearId(id, at) { if (id && at >= lastHeardAt) { lastHeard = id; lastHeardAt = at; } }
+function heard(ev) { // a public press record from anyone, used as "the last press heard"
+  if (ev.kind !== N.PRESS_KIND || !N.verify(ev)) return;
+  let r; try { r = JSON.parse(ev.content); } catch (e) { return; }
+  const c = W.check(r); if (c.ok) hearId(c.id, ev.created_at);
+}
+const freshSol = async () => { try { await poll('sol', getSol); } catch (e) {} };
+
+async function sendHiu(g, onProgress) {
   if (ended(g)) { g.holder = null; g.anchor = null; }
+  // Ofir's throttle: a reply has to cite a newer Solana block than the press it answers.
+  if (g.anchor && g.anchor.sol && g.holder !== me.pub) {
+    for (let i = 0; i < 8 && !(tips.sol && tips.sol.slot > g.anchor.sol.slot); i++) { await freshSol(); if (!(tips.sol && tips.sol.slot > g.anchor.sol.slot)) await new Promise(r => setTimeout(r, 400)); }
+    if (!(tips.sol && tips.sol.slot > g.anchor.sol.slot)) return 'Waiting for a new Solana block. Try again in a moment.';
+  }
+  const s = stamp() || { sol: null, eth: null, btc: null, at: Math.floor(Date.now() / 1000) };
+  const to = g.members.filter(x => x !== me.pub);
+  const salt = N.hex(crypto.getRandomValues(new Uint8Array(16))), ans = g.lastId || '', turn = g.turn + 1;
+  const lvl = Math.max(0, ...to.map(x => +levels[x] || 0));
+  let rec = { v: 1, c: W.commit(JSON.stringify({ salt, group: g.id, turn, ans })), prev: lastHeard, lvl,
+    sol: s.sol && { slot: s.sol.slot, hash: s.sol.hash }, eth: s.eth && { n: s.eth.n, hash: s.eth.hash }, btc: s.btc && { h: s.btc.h, hash: s.btc.hash } };
+  rec = await W.mine(rec, onProgress);
+  if (g.holder === me.pub && !ended(g) && g.last) return 'Already waiting for them.'; // something else moved while working
   let credit = null;
   if (g.holder && g.holder !== me.pub) {
     const pts = points(g.anchor, s);
@@ -174,10 +204,12 @@ function sendHiu(g) {
     credit = { to: g.holder, points: pts };
   }
   lastCredit = credit;
-  g.turn += 1; g.holder = me.pub; g.anchor = s;
-  const data = { app: 'hiu.sh', v: 1, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit };
+  g.turn = turn; g.holder = me.pub; g.anchor = s; g.lastId = rec.id;
+  hearId(rec.id, Math.floor(Date.now() / 1000));
+  relays.publish(N.pressEvent(rec, Math.floor(Date.now() / 1000) + EXPIRY_S)); // the public record, for the explorer
+  const data = { app: 'hiu.sh', v: 2, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit, rec, open: { salt, ans }, lvlReq: myLevel };
   const exp = Math.floor(Date.now() / 1000) + EXPIRY_S;
-  const track = { to: g.members.filter(x => x !== me.pub), took: new Set(), refused: new Map(), t0: Date.now(), credit };
+  const track = { to, took: new Set(), refused: new Map(), t0: Date.now(), credit };
   g.last = []; // kept so the move can be sent again until the other side answers (see resendMoves)
   for (const to of track.to) { const w = N.wrap(data, me.priv, to, exp); g.last.push(w); const id = relays.publish(w); outbox.set(id, track); }
   lastSend = track;
@@ -221,10 +253,12 @@ async function tapPerson(p) {
   if (g.holder === me.pub && !ended(g) && g.last) { buzz(6); note(p, 'waiting', 1500); return; }
   if (sending) return;
   sending = p.pub; grid.setOn(p, true, true); buzz(12);
-  sending = null;
-  const err = sendHiu(g);
+  // the proof of work runs now; the button fills a sixth at a time, like six petals (Ofir's doc)
+  let err;
+  try { err = await sendHiu(g, f => grid.setProgress(p, f)); } catch (e) { err = 'Could not send: ' + e.message; }
+  grid.setProgress(p, null); sending = null;
   refreshTips(); // a HiU was made: refresh the cache
-  if (err) { grid.setOn(p, false, true); buzz(6); toast(err); return; }
+  if (err) { grid.setOn(p, !!(g.holder === me.pub && !ended(g)), true); buzz(6); toast(err); return; }
   current = g.id;
   flash.delete(p.pub); // a note like "tap to start" is done once you press
   if (lastCredit) note(p, 'gave ' + lastCredit.points); // shown on their button
@@ -289,6 +323,19 @@ function receive(w) {
   const stale = !!(d.stamp.eth && d.stamp.eth.n < ref - SLACK);
   if (stale) { dropped++; const ls = liveStamp(); if (ls) d.stamp = ls; }
   for (const pub of d.group) if (pub !== me.pub && !personOf(pub)) grid.addPerson(pub, 'new ' + N.npub(pub).slice(5, 9));
+  // v0.0.26: the press must carry its public record with valid proof of work, and the sealed opening
+  // must match the record's commitment and block stamps. One without a record (an older version)
+  // still moves the turn but earns no points.
+  let worked = false;
+  if (d.rec) {
+    const c = W.check(d.rec), o = d.open || {};
+    const same = (x, y, k) => (!x && !y) || (x && y && x[k] === y[k] && x.hash === y.hash);
+    const opened = W.commit(JSON.stringify({ salt: o.salt, group: groupId(d.group), turn: d.turn, ans: o.ans || '' })) === d.rec.c;
+    if (!c.ok || !opened || !same(d.rec.sol, d.stamp.sol, 'slot') || !same(d.rec.eth, d.stamp.eth, 'n') || !same(d.rec.btc, d.stamp.btc, 'h')) { dropped++; saveGames(); return; }
+    if ((+d.rec.lvl || 0) < myLevel && !personOf(m.from)) { dropped++; saveGames(); return; } // a stranger who didn't do the work you ask for
+    worked = true; hearId(c.id, m.at);
+    if (typeof d.lvlReq === 'number') { levels[m.from] = d.lvlReq; saveLevels(); }
+  }
   const g = gameFor(d.group);
   // Two presses that crossed on the way (neither had seen the other's): the newer one wins on both
   // phones, so they always agree who is waiting. Ties go to the higher key.
@@ -297,8 +344,10 @@ function receive(w) {
     if (a > b || (a === b && me.pub > m.from)) { saveGames(); resendMoves(); return; } // ours is newer: keep it, and make sure they get it
   }
   let mine = null;
-  if (g.holder && g.holder !== m.from && g.anchor) { const pts = points(g.anchor, d.stamp); g.scores[g.holder] = (g.scores[g.holder] || 0) + pts; if (g.holder === me.pub) mine = pts; }
-  g.holder = m.from; g.anchor = d.stamp; g.turn = Math.max(g.turn + 1, d.turn | 0); g.last = null;
+  // Ofir's throttle: a reply must cite a newer Solana block than the press it answers, or it earns nothing.
+  const slower = !(g.anchor && g.anchor.sol && d.stamp.sol) || d.stamp.sol.slot > g.anchor.sol.slot;
+  if (g.holder && g.holder !== m.from && g.anchor) { const pts = worked && slower ? points(g.anchor, d.stamp) : 0; g.scores[g.holder] = (g.scores[g.holder] || 0) + pts; if (g.holder === me.pub) mine = pts; }
+  g.holder = m.from; g.anchor = d.stamp; g.turn = Math.max(g.turn + 1, d.turn | 0); g.last = null; g.lastId = d.rec ? d.rec.id : '';
   if (!current) current = g.id;
   unseen++;
   saveGames(); paint();
@@ -364,12 +413,12 @@ $('play').onclick = () => {
 $('g-close').onclick = () => { $('gameSheet').hidden = true; paint(); };
 $('gameSheet').onclick = e => { if (e.target === $('gameSheet')) { $('gameSheet').hidden = true; paint(); } };
 $('gameList').onclick = e => { const b = e.target.closest('.game'); if (b) { current = b.dataset.id; paint(); } };
-$('send').onclick = () => {
+$('send').onclick = async () => {
   const sel = selectedMembers();
   let g = games[current];
   if (!g && sel.real.length) { g = gameFor([me.pub, ...sel.real]); current = g.id; }
   if (!g) return;
-  const err = sendHiu(g);
+  const err = await sendHiu(g);
   $('sendMsg').textContent = err || 'Sending to ' + (g.members.length - 1) + (g.members.length > 2 ? ' people.' : ' person.');
 };
 
@@ -471,8 +520,10 @@ $('addGo').onclick = () => {
 // ---------- start ----------
 function start() {
   me = window.HIUSH_KEY;
-  relays = N.pool(receive, (n, all) => { relayCount = [n, all]; paint(); }, me.priv, onOk);
-  relays.subscribe(() => ({ kinds: [1059], '#p': [me.pub], since: Math.max(SINCE - 120, Math.floor(Date.now() / 1000) - 2 * 86400) }));
+  relays = N.pool(ev => ev.kind === N.PRESS_KIND ? heard(ev) : receive(ev), (n, all) => { relayCount = [n, all]; paint(); }, me.priv, onOk);
+  relays.subscribe(() => [{ kinds: [1059], '#p': [me.pub], since: Math.max(SINCE - 120, Math.floor(Date.now() / 1000) - 2 * 86400) },
+    { kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 3600, limit: 20 }]); // presses heard on the network
+  setupWork();
   startPolling();
   paint();
   setInterval(paint, 1000);
@@ -480,6 +531,15 @@ function start() {
   let lastBeat = Date.now(); // a frozen timer means the phone slept, even if no visibility event came
   setInterval(() => { const n = Date.now(); if (n - lastBeat > 15000 && !document.hidden) wakeUp(); lastBeat = n; }, 2000);
   setInterval(() => { if (me) syncHexes(); }, 200); // the counter on your hexagon moves with each Solana slot
+}
+// The "Work" button in the bottom bar: your required level for presses from people you don't play
+// with yet. Each step doubles the work; the label shows how long it takes on this phone.
+function setupWork() {
+  const b = $('work'); if (!b) return;
+  const show = () => { b.textContent = perSec ? 'Work ' + W.secondsFor(myLevel, perSec).toFixed(1) + 's' : 'Work'; };
+  setTimeout(() => { perSec = W.rate(); show(); }, 2500);
+  b.onclick = () => { myLevel = (myLevel + 1) % 6; saveLevels(); if (!perSec) perSec = W.rate(); show(); buzz(6); };
+  show();
 }
 document.addEventListener('hiush:people', paint);
 if (window.HIUSH_KEY) start(); else document.addEventListener('hiush:key', start, { once: true });

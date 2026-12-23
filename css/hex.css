@@ -8,6 +8,7 @@ h1 small{font-size:12px;font-weight:500;opacity:.55}
 #count{font-size:14px;opacity:.8;margin-inline-end:4px}
 button{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:#ffffff14;border:1px solid #ffffff22;border-radius:10px;min-height:40px;padding:0 12px;cursor:pointer}
 button:active{background:#ffffff26}
+a.btn{font:inherit;font-size:14px;font-weight:600;color:var(--ink);background:#ffffff14;border:1px solid #ffffff22;border-radius:10px;min-height:40px;padding:0 12px;display:inline-flex;align-items:center;text-decoration:none;box-sizing:border-box}
 button:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
 #board{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
 #board.panning{cursor:grabbing}
