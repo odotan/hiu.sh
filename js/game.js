@@ -358,6 +358,7 @@ function receive(w) {
   buzz(15);
   const who = personOf(m.from); // what you got goes on their button, in the points line, not in a box
   if (who) note(who, mine !== null ? 'got ' + mine : 'your turn');
+  alertPress(nameOf(m.from), mine);
 }
 
 // ---------- the Play panel ----------
@@ -528,7 +529,7 @@ function start() {
   relays.subscribe(() => [{ kinds: [1059], '#p': [me.pub], since: Math.max(SINCE - 120, Math.floor(Date.now() / 1000) - 2 * 86400) },
     { kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 3600, limit: 20 }, // presses heard on the network
     ...(lookFor.size ? [{ ids: [...lookFor] }] : [])]); // public records being looked up by Verify my points
-  setupWork();
+  setupWork(); setupAlerts();
   startPolling();
   paint();
   setInterval(paint, 1000);
@@ -596,6 +597,43 @@ async function runVerify() {
 $('verifyBtn').onclick = () => { $('verifyOut').textContent = ''; $('verifySheet').hidden = false; runVerify(); };
 $('v-close').onclick = () => { $('verifySheet').hidden = true; };
 $('verifyAgain').onclick = runVerify;
+
+// ---------- Alerts (v0.0.28) ----------
+// While hiu.sh is open, even in another tab or behind another window, a press that arrives over the
+// relay connection shows a system notification. No server is involved. When the phone closes or
+// freezes the app, nothing arrives until it's opened again. On iPhone, notifications work only when
+// hiu.sh is added to the Home Screen.
+let swReg = null, alertsOn = false; try { alertsOn = localStorage.getItem('hiush.alerts') === '1'; } catch (e) {}
+const canAlert = () => 'Notification' in window && 'serviceWorker' in navigator;
+async function swReady() {
+  if (swReg || !canAlert()) return swReg;
+  try { swReg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; } catch (e) { swReg = null; }
+  return swReg;
+}
+function alertPress(name, got) {
+  if (!alertsOn || !canAlert() || Notification.permission !== 'granted') return;
+  if (!document.hidden && document.hasFocus()) return; // you're looking at it: the button shows it
+  const body = got !== null && got !== undefined ? 'You got ' + got + ' point' + (got === 1 ? '' : 's') + '. Your turn.' : 'Your turn.';
+  swReady().then(r => { if (r) r.showNotification(name + ' pressed', { body, tag: 'hiush-' + name, renotify: true, icon: 'images/icon-192.png', badge: 'images/favicon-32.png', vibrate: [60, 40, 60] }); });
+}
+function setupAlerts() {
+  const b = $('alerts'); if (!b) return;
+  if (!canAlert()) { b.hidden = true; return; }
+  const show = () => { b.textContent = alertsOn && Notification.permission === 'granted' ? 'Alerts on' : 'Alerts off'; };
+  b.onclick = async () => {
+    if (alertsOn && Notification.permission === 'granted') { alertsOn = false; }
+    else {
+      const perm = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
+      alertsOn = perm === 'granted';
+      if (perm === 'denied') toast('Notifications are blocked for hiu.sh in this browser\u2019s settings.');
+      if (alertsOn) swReady();
+    }
+    try { localStorage.setItem('hiush.alerts', alertsOn ? '1' : '0'); } catch (e) {}
+    show(); buzz(6);
+  };
+  if (alertsOn) swReady();
+  show();
+}
 
 // The "Work" button in the bottom bar: your required level for presses from people you don't play
 // with yet. Each step doubles the work; the label shows how long it takes on this phone.

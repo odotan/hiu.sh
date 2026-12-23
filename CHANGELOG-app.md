@@ -2,6 +2,11 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.28
+- **Alerts:** a new Alerts button in the bottom bar turns on browser notifications. While hiu.sh is open, even in another tab or behind another window, a press that arrives shows a system notification ("Bea pressed. You got 22 points. Your turn.") and buzzes where the phone allows it. Tapping it brings hiu.sh to the front. No server is involved: it uses the same live relay connection as the game. When you're already looking at hiu.sh, the button shows the press as before and no notification pops up.
+- Limits: when the phone closes or freezes the app (closed tab, phone asleep, iPhone in the background), nothing arrives until hiu.sh is opened again. On iPhone, notifications work only when hiu.sh is added to the Home Screen.
+- A small service worker (sw.js) is added only so notifications can show on Android. It doesn't cache anything, so updates still arrive as before.
+
 ## v0.0.27
 - **Verify my points:** a new Verify button opens a hexagon that checks your points press by press. From now on each game keeps a history of every press sent and received. For each press, it checks the "hiu" proof of work, that the sealed details match the public record's hash and block stamps, that it answers the press before it, the wait for a new Solana block, and that no press counts twice. It also works out from the block gaps how many points each reply should have given you, and looks up each press's public record on the relays. Points from before this version can't be checked, and it says how many those are.
 - **Verify all network points:** a button in the same hexagon, and a Verify all button on the explorer page, check every press heard over the last 150 Bitcoin blocks: valid "hiu" proof of work, no ID twice, links pointing to presses heard here, and links in time order by their Solana blocks.
