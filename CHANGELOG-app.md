@@ -2,6 +2,14 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.11
+Seeing the other side's turn.
+
+- **Their points are counting:** while the other player's points count (they pressed last), their hexagon on your phone stays out and dark, with a slow breathing light underneath it. No number is shown on your side.
+- **What your press gave them:** when you press back, the hexagon shows "gave 42" (the points your press hands to the other player) for a couple of seconds before your own counter starts at +0, and the note at the bottom says how many points went to them.
+- **Pressing never waits for Bitcoin:** a phone could get stuck on "Still getting the latest blocks (waiting for Bitcoin)" because a block read that hung never gave up, so it was never tried again. Every block read now gives up after 6 seconds and tries again, and a press only needs the latest Solana and Ethereum blocks (the Ethereum block is the proof). The Bitcoin block goes in when it is known; without it, the points just can't reach the Bitcoin part yet, which takes 10 minutes anyway. Both phones need this version.
+- How a turn works is unchanged: your press sends a HiU stamped with the latest Solana, Ethereum and Bitcoin blocks. That stamp is the proof of how many points the other player earned; when it reaches their phone, those points are added to their score and the counting moves to your side.
+
 ## v0.0.10
 The counter on your hexagon counts block by block.
 

@@ -227,7 +227,7 @@ function draw(p) {
   e.cap.setAttribute('transform', `translate(0 ${v.ty.toFixed(2)}) scale(${v.s.toFixed(4)})`);
   for (const f of e.fade) f.style.opacity = (1 - v.on).toFixed(3);
   e.ins.style.opacity = e.faceOn.style.opacity = v.on.toFixed(3);
-  p.glow.style.opacity = v.glow.toFixed(3);
+  p.glow.style.opacity = Math.max(v.glow, p.pulse || 0).toFixed(3);
   p.g.style.transform = p.glow.style.transform = `translate(${v.x.toFixed(2)}px,${v.y.toFixed(2)}px)`;
 }
 // The button's shape follows its state: off stands up, on sits below the panel, and a finger on it
@@ -264,6 +264,13 @@ window.HIUSH_GRID = {
   setOn(p, on, quiet) { setOn(p, on, quiet); },
   popOpen, popClose, popRect,
   me: () => people.find(q => q.me),
+  // A slow breathing light under a hexagon that's out (off): the other player's points are counting.
+  setWaiting(p, on) {
+    on = !!on; if (!!p.waiting === on) return;
+    p.waiting = on;
+    if (on) waiting.add(p); else { waiting.delete(p); p.pulse = 0; draw(p); }
+    if (waiting.size && !pulseTimer) pulseTimer = setInterval(pulse, 50);
+  },
   setLabel(p, text) { if (p.el && p.el.pts.textContent !== text) p.el.pts.textContent = text; },
   onTap: null, // js/game.js sets this: a tap on a real person's hexagon is a move in the game with them
   addPerson(pub, name) {
@@ -279,6 +286,12 @@ window.HIUSH_GRID = {
     return p;
   },
 };
+const waiting = new Set(); let pulseTimer = 0;
+function pulse() {
+  if (!waiting.size) { clearInterval(pulseTimer); pulseTimer = 0; return; }
+  const t = performance.now() / 1000;
+  for (const p of waiting) { p.pulse = REDUCED ? 0.25 : 0.12 + 0.18 * (0.5 - 0.5 * Math.cos(t * 2 * Math.PI / 2.4)); draw(p); }
+}
 function onPeople() { document.dispatchEvent(new Event('hiush:people')); }
 
 // ---------- pop-ups: the grid zooms into one hexagon ----------

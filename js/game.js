@@ -35,8 +35,14 @@ const grid = window.HIUSH_GRID;
 
 // ---------- block stamps ----------
 const tips = { sol: null, eth: null, btc: null }, tipAt = { sol: 0, eth: 0, btc: 0 };
+// Every request gives up after 6 seconds, so a connection that hangs on a phone can't stall the
+// block reads for good (it did: the Bitcoin read waited forever and every press said "waiting for Bitcoin").
+function fetchT(url, opts = {}, ms = 6000) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  return fetch(url, { ...opts, signal: c.signal, cache: 'no-store' }).finally(() => clearTimeout(t));
+}
 async function post(url, method, params) {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
+  const r = await fetchT(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
   const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result;
 }
 async function getSol() {
@@ -56,7 +62,7 @@ const BTC_APIS = ['https://mempool.space/api', 'https://blockstream.info/api'];
 async function getBtc() {
   for (const u of BTC_APIS) {
     try {
-      const r = await fetch(u + '/blocks'); if (!r.ok) continue;
+      const r = await fetchT(u + '/blocks'); if (!r.ok) continue;
       const b = (await r.json())[0];
       if (b && b.height) return { h: b.height, hash: b.id, ts: b.timestamp };
     } catch (e) {}
@@ -68,7 +74,7 @@ async function btcTime(h) {
   if (btcTimes.has(h)) return btcTimes.get(h);
   for (const u of BTC_APIS) {
     try {
-      const list = await (await fetch(u + '/blocks/' + h)).json();
+      const list = await (await fetchT(u + '/blocks/' + h)).json();
       const b = list.find(x => x.height === h);
       if (b) { btcTimes.set(h, b.timestamp); return b.timestamp; }
     } catch (e) {}
@@ -107,19 +113,21 @@ function liveCount(g) {
   const k = g.id + ':' + g.anchor.at + ':' + g.turn, v = Math.max(points(g.anchor, s), (shown.get(k) || 0));
   shown.set(k, v); return v;
 }
-const stamp = () => (tips.sol && tips.eth && tips.btc) ? { sol: tips.sol, eth: tips.eth, btc: tips.btc, at: Math.floor(Date.now() / 1000) } : null;
+// A press needs Solana and Ethereum (the Ethereum block is the proof). Bitcoin goes in when it is
+// known; without it the points simply can't reach the Bitcoin part, which takes 10 minutes anyway.
+const stamp = () => (tips.sol && tips.eth) ? { sol: tips.sol, eth: tips.eth, btc: tips.btc || null, at: Math.floor(Date.now() / 1000) } : null;
 
 // ---------- points ----------
 function points(a, b) { // a: the stamp when the clock started, b: the stamp now or of the response
   if (b.eth.n <= a.eth.n) return Math.min(SOL_CAP, Math.max(0, b.sol.slot - a.sol.slot));
   const p1 = Math.min(SOL_CAP, Math.max(0, Math.round((a.eth.ts + ETH_S - a.at) * SOL_PER_S)));
-  if (b.btc.h <= a.btc.h) return p1 + (b.eth.n - a.eth.n);
+  if (!a.btc || !b.btc || b.btc.h <= a.btc.h) return p1 + (b.eth.n - a.eth.n);
   const first = btcTimes.get(a.btc.h + 1) ?? (a.btc.ts + 600);
   if (!btcTimes.has(a.btc.h + 1)) btcTime(a.btc.h + 1).then(t => t && paint());
   const p2 = Math.max(0, Math.floor((first - a.eth.ts) / ETH_S));
   return p1 + p2 + Math.min(END_BLOCKS, b.btc.h - a.btc.h);
 }
-const ended = g => g.anchor && tips.btc && tips.btc.h - g.anchor.btc.h >= END_BLOCKS;
+const ended = g => !!(g.anchor && g.anchor.btc && tips.btc && tips.btc.h - g.anchor.btc.h >= END_BLOCKS);
 
 // ---------- games ----------
 let games = {}, seen = [];
@@ -136,7 +144,7 @@ const nameOf = pub => pub === me.pub ? 'You' : (personOf(pub) ? personOf(pub).na
 let me = null, relays = null, relayCount = [0, N.RELAYS.length], dropped = 0, current = null, unseen = 0;
 
 function sendHiu(g) {
-  const s = stamp(); if (!s) return 'Still getting the latest blocks (waiting for ' + ['sol', 'eth', 'btc'].filter(k => !tips[k]).map(k => ({ sol: 'Solana', eth: 'Ethereum', btc: 'Bitcoin' })[k]).join(', ') + '). Try again in a moment.';
+  const s = stamp(); if (!s) return 'Still getting the latest blocks (waiting for ' + ['sol', 'eth'].filter(k => !tips[k]).map(k => ({ sol: 'Solana', eth: 'Ethereum', btc: 'Bitcoin' })[k]).join(', ') + '). Try again in a moment.';
   if (ended(g)) { g.holder = null; g.anchor = null; }
   let credit = null;
   if (g.holder && g.holder !== me.pub) {
@@ -144,17 +152,19 @@ function sendHiu(g) {
     g.scores[g.holder] = (g.scores[g.holder] || 0) + pts;
     credit = { to: g.holder, points: pts };
   }
+  lastCredit = credit;
   g.turn += 1; g.holder = me.pub; g.anchor = s;
   const data = { app: 'hiu.sh', v: 1, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit };
   const exp = Math.floor(Date.now() / 1000) + EXPIRY_S;
-  const track = { to: g.members.filter(x => x !== me.pub), took: new Set(), refused: new Map(), t0: Date.now() };
+  const track = { to: g.members.filter(x => x !== me.pub), took: new Set(), refused: new Map(), t0: Date.now(), credit };
   for (const to of track.to) { const id = relays.publish(N.wrap(data, me.priv, to, exp)); outbox.set(id, track); }
   lastSend = track;
   saveGames(); paint();
   return '';
 }
 // What the relays said about each HiU sent, so the phone can tell you whether it got out.
-const outbox = new Map(); let lastSend = null;
+const outbox = new Map(); let lastSend = null, lastCredit = null;
+const flash = new Map(); // pub -> {text, until}: what your press just gave them, shown on the hexagon for a moment
 function onOk(id, url, ok, msg) {
   const t = outbox.get(id); if (!t) return;
   if (ok) t.took.add(url); else t.refused.set(url, msg);
@@ -163,7 +173,7 @@ function onOk(id, url, ok, msg) {
 function showSent(t) {
   const who = t.to.map(nameOf).join(', ');
   const n = new Set([...t.took].map(u => u)).size;
-  toast(n ? 'Sent to ' + who + '.'
+  toast(n ? 'Sent to ' + who + '.' + (t.credit ? ' ' + t.credit.points + ' points to them.' : '')
     : t.refused.size ? 'No relay took it: ' + [...t.refused.values()][0].slice(0, 80) : 'Sending to ' + who + '…');
 }
 let toastTimer = 0;
@@ -192,7 +202,8 @@ async function tapPerson(p) {
   const err = sendHiu(g);
   if (err) { grid.setOn(p, false, true); buzz(6); toast(err); return; }
   current = g.id;
-  toast('Sending to ' + p.name + '…');
+  if (lastCredit) flash.set(p.pub, { text: 'gave ' + lastCredit.points, until: Date.now() + 2500 });
+  toast(lastCredit ? 'Sending to ' + p.name + '. ' + lastCredit.points + ' points to them.' : 'Sending to ' + p.name + '…');
   setTimeout(() => { if (lastSend && !lastSend.took.size && Date.now() - lastSend.t0 > 7000) toast('No relay has taken it yet. Check the connection; relays ' + relayCount[0] + ' of ' + relayCount[1] + ' connected.', 6000); }, 8000);
 }
 grid.onTap = tapPerson;
@@ -202,9 +213,12 @@ function syncHexes() {
     const g = games[groupId([me.pub, p.pub])];
     const on = !!(g && g.holder === me.pub && !ended(g));
     if (p.on !== on) grid.setOn(p, on, true);
+    grid.setWaiting(p, !!(g && g.holder === p.pub && !ended(g))); // their points are counting
     const mine = g ? g.scores[me.pub] || 0 : 0;
     const live = on && g.anchor && stamp() ? liveCount(g) : null;
-    grid.setLabel(p, live !== null ? '+' + live : on ? '+0' : mine ? mine + ' pts' : '');
+    const f = flash.get(p.pub);
+    if (f && f.until < Date.now()) flash.delete(p.pub);
+    grid.setLabel(p, f && f.until >= Date.now() ? f.text : live !== null ? '+' + live : on ? '+0' : mine ? mine + ' pts' : '');
   }
 }
 
