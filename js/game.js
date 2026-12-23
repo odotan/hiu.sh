@@ -222,12 +222,11 @@ async function sendHiu(g, onProgress) {
   const pub = N.pressEvent(rec, Math.floor(Date.now() / 1000) + EXPIRY_S);
   relays.publish(pub); // the public record, for the explorer
   addMove(g, { from: me.pub, rec, open: { salt, ans }, turn, stamp: s, ev: pub.id });
-  const data = { app: 'hiu.sh', v: 2, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit, rec, open: { salt, ans }, lvlReq: myLevel, ev: pub.id, push: myPush() };
+  const data = { app: 'hiu.sh', v: 2, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit, rec, open: { salt, ans }, lvlReq: myLevel, ev: pub.id };
   const exp = Math.floor(Date.now() / 1000) + EXPIRY_S;
   const track = { to, took: new Set(), refused: new Map(), t0: Date.now(), credit };
   g.last = []; // kept so the move can be sent again until the other side answers (see resendMoves)
   for (const to of track.to) { const w = N.wrap(data, me.priv, to, exp); g.last.push(w); const id = relays.publish(w); outbox.set(id, track); }
-  for (const to of track.to) pushTo(to); // wake their phone if hiu.sh is closed (where their browser's push service allows it)
   lastSend = track;
   saveGames(); paint();
   return '';
@@ -353,7 +352,6 @@ function receive(w) {
     worked = true; hearId(c.id, m.at);
     if (typeof d.lvlReq === 'number') { levels[m.from] = d.lvlReq; saveLevels(); }
   }
-  if (d.push && typeof d.push.e === 'string' && /^https:\/\//.test(d.push.e)) { pushInfo[m.from] = d.push; savePush(); } else if (d.v >= 2 && !d.push && pushInfo[m.from]) { delete pushInfo[m.from]; savePush(); }
   const g = gameFor(d.group);
   // Two presses that crossed on the way (neither had seen the other's): the newer one wins on both
   // phones, so they always agree who is waiting. Ties go to the higher key.
@@ -631,44 +629,14 @@ function alertPress(name, got) {
   const body = got !== null && got !== undefined ? 'You got ' + got + ' point' + (got === 1 ? '' : 's') + '. Your turn.' : 'Your turn.';
   swReady().then(r => { if (r) r.showNotification(name + ' pressed', { body, tag: 'hiush-' + name, renotify: true, icon: 'images/icon-192.png', badge: 'images/favicon-32.png', vibrate: [60, 40, 60] }); });
 }
-// ---------- Alerts when hiu.sh is closed (v0.0.29) ----------
-// No server of ours: with Alerts on, your browser makes a push subscription with its maker's free push
-// service, under a key pair made on this phone. The address and the key go only to the people you
-// play with, inside the sealed part of your presses. When one of them presses, their browser sends an
-// empty "new HiU" straight to that push service, which wakes your phone. It works only where the push
-// service accepts a request straight from a web page: Google's service (Chrome, Edge, most Android
-// phones) refuses it, so those phones get alerts only while hiu.sh is open.
-let pushInfo = {}; try { pushInfo = JSON.parse(localStorage.getItem('hiush.pushinfo') || '{}'); } catch (e) {}
-const savePush = () => { try { localStorage.setItem('hiush.pushinfo', JSON.stringify(pushInfo)); } catch (e) {} };
-let pushSub = null; try { pushSub = JSON.parse(localStorage.getItem('hiush.mypush') || 'null'); } catch (e) {}
-const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-const unb64u = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((t.length + 3) % 4)), c => c.charCodeAt(0));
-const myPush = () => (alertsOn && pushSub ? { e: pushSub.e, p: pushSub.p, k: pushSub.k } : null);
-async function subscribePush() {
-  try {
-    const reg = await swReady(); if (!reg || !reg.pushManager) return;
-    let keys = pushSub && pushSub.k ? pushSub : null;
-    if (!keys) {
-      const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-      keys = { k: await crypto.subtle.exportKey('jwk', kp.privateKey), p: b64u(await crypto.subtle.exportKey('raw', kp.publicKey)) };
-    }
-    let sub = await reg.pushManager.getSubscription();
-    if (sub && pushSub && sub.endpoint !== pushSub.e) { await sub.unsubscribe(); sub = null; }
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(keys.p) });
-    pushSub = { e: sub.endpoint, p: keys.p, k: { kty: 'EC', crv: 'P-256', d: keys.k.d, x: keys.k.x, y: keys.k.y } };
-    localStorage.setItem('hiush.mypush', JSON.stringify(pushSub));
-  } catch (e) { /* this browser can't make a push subscription; alerts still work while open */ }
-}
-async function pushTo(pub) {
-  const i = pushInfo[pub]; if (!i || !i.k || !i.p) return;
-  try {
-    const key = await crypto.subtle.importKey('jwk', { ...i.k, ext: true }, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
-    const enc = o => b64u(new TextEncoder().encode(JSON.stringify(o)));
-    const head = enc({ typ: 'JWT', alg: 'ES256' }) + '.' + enc({ aud: new URL(i.e).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: 'https://hiu.sh' });
-    const sig = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, new TextEncoder().encode(head));
-    await fetch(i.e, { method: 'POST', headers: { TTL: '86400', Urgency: 'high', Authorization: 'vapid t=' + head + '.' + b64u(sig) + ', k=' + i.p } });
-  } catch (e) { /* the push service didn't accept a request from a web page */ }
-}
+// v0.0.31: alerts when hiu.sh is closed were taken out (Ofir: only if they work everywhere, and
+// Google's push service refuses them). Anything v0.0.29 set up for them is removed once.
+try {
+  if (localStorage.getItem('hiush.mypush') || localStorage.getItem('hiush.pushinfo')) {
+    localStorage.removeItem('hiush.mypush'); localStorage.removeItem('hiush.pushinfo');
+    if ('serviceWorker' in navigator) navigator.serviceWorker.getRegistration().then(r => r && r.pushManager && r.pushManager.getSubscription()).then(sub => sub && sub.unsubscribe()).catch(() => {});
+  }
+} catch (e) {}
 function setupAlerts() {
   const b = $('alerts'); if (!b) return;
   if (!canAlert()) { b.hidden = true; return; }
@@ -679,12 +647,12 @@ function setupAlerts() {
       const perm = Notification.permission === 'default' ? await Notification.requestPermission() : Notification.permission;
       alertsOn = perm === 'granted';
       if (perm === 'denied') toast('Notifications are blocked for hiu.sh in this browser\u2019s settings.');
-      if (alertsOn) swReady().then(subscribePush);
+      if (alertsOn) swReady();
     }
     try { localStorage.setItem('hiush.alerts', alertsOn ? '1' : '0'); } catch (e) {}
     show(); buzz(6);
   };
-  if (alertsOn) swReady().then(subscribePush);
+  if (alertsOn) swReady();
   show();
 }
 

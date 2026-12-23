@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.31
+- **Closed-app alerts taken out:** the alerts sent from the other player's browser while hiu.sh is closed (v0.0.29) are removed, since Google's push service refuses them and they can't work everywhere. Phones that set them up drop their push subscription and the saved addresses once. Alerts while hiu.sh is open stay as they were.
+
 ## v0.0.30
 - **Fresh start for points:** once on every phone that loads this version, all points, games and game histories are cleared, and presses sent before that moment are ignored. From now on every point can be checked with Verify. Your key, the people on your grid, your Work level and your Alerts setting stay as they are.
 - Presses from versions without proof of work are now ignored completely, instead of moving the turn with no points.
