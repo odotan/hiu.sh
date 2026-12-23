@@ -148,6 +148,7 @@ const emojiOf = p => p.emoji || EMOJI[hashOf(p.pub || p.id) % EMOJI.length];
 let labelMode = 'names';
 try { labelMode = localStorage.getItem('hiush.labels') === 'emoji' ? 'emoji' : 'names'; } catch (e) {}
 function showLabel(p) {
+  if (p.note) return;
   const emo = p.demo || labelMode === 'emoji';
   p.el.name.textContent = emo ? emojiOf(p) : p.name;
   p.el.name.classList.toggle('emo', emo);
@@ -270,6 +271,11 @@ window.HIUSH_GRID = {
     p.waiting = on;
     if (on) waiting.add(p); else { waiting.delete(p); p.pulse = 0; draw(p); }
     if (waiting.size && !pulseTimer) pulseTimer = setInterval(pulse, 50);
+  },
+  setNote(p, text) { // a short note in place of the name or emoji, or null to show it again
+    if ((p.note || null) === (text || null) || !p.el) return;
+    p.note = text || null;
+    if (p.note) { p.el.name.textContent = p.note; p.el.name.classList.remove('emo'); } else showLabel(p);
   },
   setLabel(p, text) { if (p.el && p.el.pts.textContent !== text) p.el.pts.textContent = text; },
   onTap: null, // js/game.js sets this: a tap on a real person's hexagon is a move in the game with them
@@ -457,14 +463,45 @@ function endPointer(e, cancelled) {
     pinch = null;
     for (const o of pts.values()) stopTap(o); // a finger left after a pinch pans
   }
-  if (f.p) {
-    setSquish(f.p, false);
-    if (!f.moved && !cancelled) {
-      if (f.p.pub && window.HIUSH_GRID.onTap) window.HIUSH_GRID.onTap(f.p); // the game decides: it can only switch on
-      else setOn(f.p, !f.p.on);
-    }
-  }
+  if (f.p) setSquish(f.p, false);
+  if (!f.moved && !cancelled) tapped(f);
   if (!pts.size) svg.classList.remove('panning');
+}
+// Double tap anywhere (Ofir, 2026-12-23) zooms into the hexagon at that spot; double tap it again to
+// zoom back out. A tap on a person you play with waits a moment to see whether a second tap follows,
+// so a double tap never sends a HiU. Other buttons switch at once, and a double tap switches them back.
+const DOUBLE_MS = 280;
+let lastTap = null, dz = null; // dz: the view before the double-tap zoom, and the place zoomed into
+function tapped(f) {
+  const now = performance.now();
+  if (lastTap && now - lastTap.t < DOUBLE_MS && Math.hypot(f.x - lastTap.x, f.y - lastTap.y) < 40) {
+    clearTimeout(lastTap.timer);
+    if (lastTap.undo) lastTap.undo();
+    lastTap = null;
+    zoomToSpot(f.x, f.y);
+    return;
+  }
+  lastTap = { t: now, x: f.x, y: f.y, timer: 0, undo: null };
+  const p = f.p; if (!p) return;
+  if (p.pub && window.HIUSH_GRID.onTap) { // the game decides: it can only switch on
+    const t = lastTap;
+    t.timer = setTimeout(() => { if (lastTap === t) lastTap = null; window.HIUSH_GRID.onTap(p); }, DOUBLE_MS);
+  } else {
+    setOn(p, !p.on);
+    lastTap.undo = () => setOn(p, !p.on, true);
+  }
+}
+function zoomToSpot(x, y) {
+  const [wx, wy] = toWorld(x, y);
+  let best = null, bd = Infinity;
+  for (const [r, c] of SLOTS) { const [cx, cy] = centre(r, c), d = Math.hypot(cx - wx, cy - wy); if (d < bd) { bd = d; best = [r, c, cx, cy]; } }
+  if (!best) return;
+  const k2 = key(best[0], best[1]);
+  if (dz && dz.at === k2) { const back = dz.view; dz = null; camTo(back, () => 0, 320); return; } // zoom back out
+  if (!dz) dz = { view: { tx, ty, k } };
+  dz.at = k2;
+  const r = popRect(null, 'close');
+  camTo({ tx: innerWidth / 2 - best[2] * r.nk, ty: innerHeight / 2 - best[3] * r.nk, k: r.nk }, () => 0, 380);
 }
 svg.addEventListener('pointerup', e => endPointer(e, false));
 svg.addEventListener('pointercancel', e => endPointer(e, true));

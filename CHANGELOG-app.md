@@ -2,6 +2,17 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.14
+- **Double tap to zoom in:** double tap anywhere on the grid and it zooms into the hexagon at that spot, until it fills about 90% of the screen width (the same as the close pop-up zoom). Double tap the same hexagon again to zoom back out to where you were.
+- A double tap never sends a HiU: a tap on a person you play with now waits about a quarter of a second to see whether a second tap follows, then sends. Other buttons still switch at once, and a double tap switches them back.
+
+## v0.0.13
+A counter that runs from the moment you press, and always the newest code.
+
+- **Counter fixed:** right after a press, the counter often jumped to +1 and then moved only every 12 seconds. The Ethereum block the press cites can be several seconds old, and the count treated any block after it as "an Ethereum block has come", so the Solana part was skipped. Blocks that came between the cited one and the press are now skipped, so the counter always starts at +0 and climbs with every Solana slot (about 2.5 a second) until the next Ethereum block, then one per Ethereum block, then one per Bitcoin block. Both phones need this version for their counts to agree.
+- **What you gave, and your counter, together:** when you press back, the name on the hexagon shows "gave 21" for three seconds while your own counter runs underneath it straight away.
+- **Always the newest code:** a phone could keep running an old saved copy of the game after an update, even though the version at the top was new (that's where "waiting for Bitcoin" kept coming from). Every file of the app is now loaded with the version in its address, so a new version always loads fresh.
+
 ## v0.0.12
 A cache of the latest blocks, and presses that never wait.
 

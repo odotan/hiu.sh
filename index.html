@@ -23,11 +23,14 @@
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="images/icon-192.png">
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
-<link rel="stylesheet" href="css/hex.css">
 <script>
   // Version: PAGE_VERSION is the only place it is written.
-  window.PAGE_VERSION = 'v0.0.12';
+  window.PAGE_VERSION = 'v0.0.14';
   document.title = 'hiu.sh (' + window.PAGE_VERSION + ')';
+  // Every file of the app is loaded with the version in its address, so a phone never keeps running
+  // an old saved copy after an update.
+  window.PAGE_Q = '?v=' + window.PAGE_VERSION.slice(1);
+  document.write('<link rel="stylesheet" href="css/hex.css' + PAGE_Q + '">');
 </script>
 </head>
 <body>
@@ -122,43 +125,40 @@
     <div class="row"><button id="addGo" class="main" type="button">Add</button></div>
   </section>
 </div>
-<script src="js/hex.js"></script>
-<script src="dictionaries/adjectives.js"></script>
-<script src="dictionaries/nouns.js"></script>
-<script src="dictionaries/places-and-times.js"></script>
-<script src="dictionaries/story.js"></script>
-<script src="dictionaries/endings.js"></script>
-<script src="dictionaries/grammar.js"></script>
-<script src="dictionaries/rhymes.js"></script>
-<script src="js/poem.js"></script>
-<script type="importmap">
-{
-  "imports": {
-    "@noble/hashes/_assert": "./external/noble-hashes-1.4.0/esm/_assert.js",
-    "@noble/hashes/crypto": "./external/noble-hashes-1.4.0/esm/crypto.js",
-    "@noble/hashes/utils": "./external/noble-hashes-1.4.0/esm/utils.js",
-    "@noble/hashes/hmac": "./external/noble-hashes-1.4.0/esm/hmac.js",
-    "@noble/hashes/pbkdf2": "./external/noble-hashes-1.4.0/esm/pbkdf2.js",
-    "@noble/hashes/sha256": "./external/noble-hashes-1.4.0/esm/sha256.js",
-    "@noble/hashes/sha512": "./external/noble-hashes-1.4.0/esm/sha512.js",
-    "@noble/hashes/ripemd160": "./external/noble-hashes-1.4.0/esm/ripemd160.js",
-    "@noble/hashes/sha3": "./external/noble-hashes-1.4.0/esm/sha3.js",
-    "@noble/hashes/hkdf": "./external/noble-hashes-1.4.0/esm/hkdf.js",
-    "@noble/ciphers/chacha": "./external/noble-ciphers-0.5.3/esm/chacha.js",
-    "@noble/curves/secp256k1": "./external/noble-curves-1.4.0/esm/secp256k1.js",
-    "@noble/curves/abstract/modular": "./external/noble-curves-1.4.0/esm/abstract/modular.js",
-    "@paulmillr/qr": "./external/paulmillr-qr-0.3.0/esm/index.js",
-    "@paulmillr/qr/decode.js": "./external/paulmillr-qr-0.3.0/esm/decode.js",
-    "@scure/base": "./external/scure-base-1.1.7/lib/esm/index.js",
-    "@scure/bip39": "./external/scure-bip39-1.3.0/esm/index.js",
-    "@scure/bip39/wordlists/english": "./external/scure-bip39-1.3.0/esm/wordlists/english.js",
-    "@scure/bip32": "./external/scure-bip32-1.4.0/lib/esm/index.js"
-  }
-}
+<script>
+  (function () {
+    var q = window.PAGE_Q, w = function (h) { document.write(h); };
+    ['js/hex.js', 'dictionaries/adjectives.js', 'dictionaries/nouns.js', 'dictionaries/places-and-times.js', 'dictionaries/story.js',
+     'dictionaries/endings.js', 'dictionaries/grammar.js', 'dictionaries/rhymes.js', 'js/poem.js']
+      .forEach(function (f) { w('<script src="' + f + q + '"><\/script>'); });
+    // The outside libraries are unmodified files whose folder names hold their own versions.
+    var imports = {
+      "@noble/hashes/_assert": "./external/noble-hashes-1.4.0/esm/_assert.js",
+      "@noble/hashes/crypto": "./external/noble-hashes-1.4.0/esm/crypto.js",
+      "@noble/hashes/utils": "./external/noble-hashes-1.4.0/esm/utils.js",
+      "@noble/hashes/hmac": "./external/noble-hashes-1.4.0/esm/hmac.js",
+      "@noble/hashes/pbkdf2": "./external/noble-hashes-1.4.0/esm/pbkdf2.js",
+      "@noble/hashes/sha256": "./external/noble-hashes-1.4.0/esm/sha256.js",
+      "@noble/hashes/sha512": "./external/noble-hashes-1.4.0/esm/sha512.js",
+      "@noble/hashes/ripemd160": "./external/noble-hashes-1.4.0/esm/ripemd160.js",
+      "@noble/hashes/sha3": "./external/noble-hashes-1.4.0/esm/sha3.js",
+      "@noble/hashes/hkdf": "./external/noble-hashes-1.4.0/esm/hkdf.js",
+      "@noble/ciphers/chacha": "./external/noble-ciphers-0.5.3/esm/chacha.js",
+      "@noble/curves/secp256k1": "./external/noble-curves-1.4.0/esm/secp256k1.js",
+      "@noble/curves/abstract/modular": "./external/noble-curves-1.4.0/esm/abstract/modular.js",
+      "@paulmillr/qr": "./external/paulmillr-qr-0.3.0/esm/index.js",
+      "@paulmillr/qr/decode.js": "./external/paulmillr-qr-0.3.0/esm/decode.js",
+      "@scure/base": "./external/scure-base-1.1.7/lib/esm/index.js",
+      "@scure/bip39": "./external/scure-bip39-1.3.0/esm/index.js",
+      "@scure/bip39/wordlists/english": "./external/scure-bip39-1.3.0/esm/wordlists/english.js",
+      "@scure/bip32": "./external/scure-bip32-1.4.0/lib/esm/index.js"
+    };
+    // The app's own modules, also with the version, including the ones they import from each other.
+    ['js/nostr.js', 'js/key.js', 'js/game.js', 'js/pop.js'].forEach(function (f) { imports['./' + f] = './' + f + q; });
+    w('<script type="importmap">' + JSON.stringify({ imports: imports }) + '<\/script>');
+    ['js/key.js', 'js/game.js', 'js/pop.js'].forEach(function (f) { w('<script type="module" src="./' + f + q + '"><\/script>'); });
+  })();
 </script>
-<script type="module" src="js/key.js"></script>
-<script type="module" src="js/game.js"></script>
-<script type="module" src="js/pop.js"></script>
 <div id="toast" role="status" aria-live="polite"></div>
 <button id="popMode" type="button" hidden>Zoom: close</button>
 </body>

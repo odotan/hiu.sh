@@ -124,12 +124,17 @@ const stamp = () => (tips.sol || tips.eth || tips.btc) ? { sol: tips.sol || null
 // ---------- points ----------
 function points(a, b) { // a: the stamp when the clock started, b: the stamp now or of the response
   const solPart = () => (a.sol && b.sol) ? Math.min(SOL_CAP, Math.max(0, b.sol.slot - a.sol.slot)) : 0;
-  if (!a.eth || !b.eth || b.eth.n <= a.eth.n) return solPart(); // a chain that wasn't known yet counts nothing
-  const p1 = Math.min(SOL_CAP, Math.max(0, Math.round((a.eth.ts + ETH_S - a.at) * SOL_PER_S)));
-  if (!a.btc || !b.btc || b.btc.h <= a.btc.h) return p1 + (b.eth.n - a.eth.n);
+  if (!a.eth || !b.eth) return solPart(); // a chain that wasn't known yet counts nothing
+  // The Ethereum block a stamp cites can be some seconds old; blocks that came between it and the
+  // send are skipped, so the Solana part always runs from the send until the next Ethereum block.
+  const missed = Math.max(0, Math.floor((a.at - a.eth.ts) / ETH_S));
+  const e0 = a.eth.n + missed, e0ts = a.eth.ts + missed * ETH_S;
+  if (b.eth.n <= e0) return solPart();
+  const p1 = Math.min(SOL_CAP, Math.max(0, Math.round((e0ts + ETH_S - a.at) * SOL_PER_S)));
+  if (!a.btc || !b.btc || b.btc.h <= a.btc.h) return p1 + (b.eth.n - e0);
   const first = btcTimes.get(a.btc.h + 1) ?? (a.btc.ts + 600);
   if (!btcTimes.has(a.btc.h + 1)) btcTime(a.btc.h + 1).then(t => t && paint());
-  const p2 = Math.max(0, Math.floor((first - a.eth.ts) / ETH_S));
+  const p2 = Math.max(0, Math.floor((first - e0ts) / ETH_S));
   return p1 + p2 + Math.min(END_BLOCKS, b.btc.h - a.btc.h);
 }
 const ended = g => !!(g.anchor && g.anchor.btc && tips.btc && tips.btc.h - g.anchor.btc.h >= END_BLOCKS);
@@ -205,7 +210,7 @@ async function tapPerson(p) {
   refreshTips(); // a HiU was made: refresh the cache
   if (err) { grid.setOn(p, false, true); buzz(6); toast(err); return; }
   current = g.id;
-  if (lastCredit) flash.set(p.pub, { text: 'gave ' + lastCredit.points, until: Date.now() + 2500 });
+  if (lastCredit) flash.set(p.pub, { text: 'gave ' + lastCredit.points, until: Date.now() + 3000 });
   toast(lastCredit ? 'Sending to ' + p.name + '. ' + lastCredit.points + ' points to them.' : 'Sending to ' + p.name + '…');
   setTimeout(() => { if (lastSend && !lastSend.took.size && Date.now() - lastSend.t0 > 7000) toast('No relay has taken it yet. Check the connection; relays ' + relayCount[0] + ' of ' + relayCount[1] + ' connected.', 6000); }, 8000);
 }
@@ -221,7 +226,8 @@ function syncHexes() {
     const live = on && g.anchor && stamp() ? liveCount(g) : null;
     const f = flash.get(p.pub);
     if (f && f.until < Date.now()) flash.delete(p.pub);
-    grid.setLabel(p, f && f.until >= Date.now() ? f.text : live !== null ? '+' + live : on ? '+0' : mine ? mine + ' pts' : '');
+    grid.setNote(p, f && f.until >= Date.now() ? f.text : null); // "gave 21" in place of the name for a moment
+    grid.setLabel(p, live !== null ? '+' + live : on ? '+0' : mine ? mine + ' pts' : '');
   }
 }
 
