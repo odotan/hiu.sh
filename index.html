@@ -25,7 +25,7 @@
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 <script>
   // Version: PAGE_VERSION is the only place it is written.
-  window.PAGE_VERSION = 'v0.0.14';
+  window.PAGE_VERSION = 'v0.0.15';
   document.title = 'hiu.sh (' + window.PAGE_VERSION + ')';
   // Every file of the app is loaded with the version in its address, so a phone never keeps running
   // an old saved copy after an update.
@@ -129,7 +129,7 @@
   (function () {
     var q = window.PAGE_Q, w = function (h) { document.write(h); };
     ['js/hex.js', 'dictionaries/adjectives.js', 'dictionaries/nouns.js', 'dictionaries/places-and-times.js', 'dictionaries/story.js',
-     'dictionaries/endings.js', 'dictionaries/grammar.js', 'dictionaries/rhymes.js', 'js/poem.js']
+     'dictionaries/endings.js', 'dictionaries/grammar.js', 'dictionaries/rhymes.js', 'js/poem.js', 'js/update.js']
       .forEach(function (f) { w('<script src="' + f + q + '"><\/script>'); });
     // The outside libraries are unmodified files whose folder names hold their own versions.
     var imports = {

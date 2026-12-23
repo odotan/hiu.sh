@@ -8,6 +8,7 @@ Web app, client side only, no build step and no outside libraries.
 - `js/key.js` makes your key poem on first open, turns it into 12 BIP-39 words and an Ethereum-style address, and runs the Back up panel. The poem is kept only in this browser's local storage.
 - `js/nostr.js` is a small Nostr client (NIP-01, 06, 09, 19, 40, 44 and 59). `js/game.js` is the game data layer: a tap on a person's hexagon sends them a HiU and it stays lit and counting until they tap back; groups, block stamps, points, the tray and the Play and Add panels. Add shows a QR code of your public hiu.sh address (never a private key) and scans the other player's code with the camera or from a photo.
 - `js/pop.js` turns the Back up, Add and Play panels into pop-ups that zoom the grid into one hexagon (two zoom levels, close and loose).
+- `js/update.js` checks every 5 seconds for a newer version of hiu.sh and reloads the page when there is one.
 - `js/poem.js` and `dictionaries/` are the poem generator, copied unchanged from the phrase-to-seed project.
 - `external/` holds the outside libraries (noble, scure and paulmillr-qr), unmodified, with `SOURCES.md`, `HASHES.sha256` and `VERIFY.md` to check them.
 - `PAGE_VERSION` near the top of `index.html` is the only place the version is written.

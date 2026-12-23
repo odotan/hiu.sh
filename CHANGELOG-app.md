@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.15
+- **Updates itself:** while the app is open and in front, it checks every 5 seconds (and whenever you come back to it) whether hiu.sh has a newer version. If it does, a note says "Updating to v0.0.16…" and the page reloads on its own with the new version. It waits while a pop-up is open. It reads the version straight from the live page, so the version is still written in one place only.
+
 ## v0.0.14
 - **Double tap to zoom in:** double tap anywhere on the grid and it zooms into the hexagon at that spot, until it fills about 90% of the screen width (the same as the close pop-up zoom). Double tap the same hexagon again to zoom back out to where you were.
 - A double tap never sends a HiU: a tap on a person you play with now waits about a quarter of a second to see whether a second tap follows, then sends. Other buttons still switch at once, and a double tap switches them back.
