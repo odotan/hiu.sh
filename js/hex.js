@@ -332,8 +332,10 @@ function counterBuild(p, n) {
 }
 function setCounter(p, v) {
   if (!p.el) return;
-  if (v === null || v === undefined) { if (p.odo) p.odo.g.style.display = 'none'; p.el.pts.style.display = ''; return; }
-  p.el.pts.style.display = 'none';
+  // While the counter runs, the whole sticker moves up a little and your total points stay under the
+  // counter, so you always see them (Ofir, 2026-12-23).
+  if (v === null || v === undefined) { if (p.odo) p.odo.g.style.display = 'none'; p.el.pts.setAttribute('y', 18); p.el.label.setAttribute('transform', 'translate(0 -1) scale(1 .94)'); return; }
+  p.el.pts.setAttribute('y', 33); p.el.label.setAttribute('transform', 'translate(0 -6) scale(1 .94)');
   const s = String(Math.max(0, Math.floor(v)));
   if (!p.odo || p.odo.n !== s.length) counterBuild(p, s.length);
   const o = p.odo; o.g.style.display = '';

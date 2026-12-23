@@ -244,7 +244,8 @@ function syncHexes() {
     if (f && f.until < Date.now()) flash.delete(p.pub);
     grid.setNote(p, f && f.until >= Date.now() ? f.text : null); // "gave 21" on its own line above the name for 3 s; the points stay
     if (live !== null || on) grid.setCounter(p, live || 0); // the rolling number drums
-    else { grid.setCounter(p, null); grid.setLabel(p, mine ? mine + ' pts' : ''); }
+    else grid.setCounter(p, null);
+    grid.setLabel(p, g ? mine + ' pts' : ''); // your total with them, always shown (under the counter while it runs)
     // the 12-second clock sweep while Ethereum blocks are counted, started at the latest block
     const ls = on && g && g.anchor ? liveStamp() : null;
     if (ls && phaseOf(g.anchor, ls) === 'eth') grid.setSweep(p, ls.eth.ts * 1000, ETH_S * 1000); else grid.setSweep(p, null);

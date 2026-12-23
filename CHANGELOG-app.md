@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.25
+- **Your total always shows:** while your button is pressed and the counter is rolling, your total points with that person now stay on the button too, on their own line under the counter. The name and counter move up a little to make room.
+
 ## v0.0.24
 - **Notes no longer hide your points:** "gave 5", "got 22" and the other short notes now show on their own small line above the name for 3 seconds. The name and the points (or the rolling counter) stay on the button the whole time.
 
