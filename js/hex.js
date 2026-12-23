@@ -79,10 +79,10 @@ grad('dome', 'radialGradient', [[0, '#ffffff2e'], [0.35, '#ffffff0a'], [0.7, '#0
 grad('spec', 'radialGradient', [[0, '#ffffffb0'], [0.5, '#ffffff30'], [1, '#ffffff00']]);
 // The name is printed on a sticker under the plastic, so it takes the dome's light too.
 grad('ink', 'linearGradient', [[0, '#ffffffd8'], [0.55, '#ffffffa8'], [1, '#ffffff70']], V);
-// the counter's number drums: darker at the top and bottom, where the drum curves away
-grad('drum', 'linearGradient', [[0, '#000000a0'], [0.3, '#00000000'], [0.7, '#00000000'], [1, '#000000a0']], V);
 grad('rim', 'linearGradient', [[0, '#ffffff80'], [0.45, '#ffffff14'], [0.75, '#00000020'], [1, '#00000090']], V);
 const clip = el('clipPath', { id: 'sockClip' }, defs); el('path', { d: PATH_IN }, clip);
+// A pressed button sits below the plate, so its light only shows inside its own hole (Ofir, 2026-12-23).
+const hole = el('clipPath', { id: 'holeClip' }, defs); el('path', { d: PATH_SOCK }, hole);
 const made = new Set();
 function paint(id, h, sat) { // gradients for one light colour
   if (made.has(id)) return; made.add(id);
@@ -159,7 +159,8 @@ function showLabel(p) {
 function build(p) {
   paint(p.id === 'me' ? 'me' : 'h' + p.h, p.h, p.sat);
   const pid = p.me ? 'me' : 'h' + p.h;
-  const glow = el('circle', { class: 'glow', r: S * 1.15, fill: `url(#glow-${pid})` }, gGlow); // lights its own hole, not the neighbours
+  const glow = el('g', { class: 'glow', 'clip-path': 'url(#holeClip)' }, gGlow); // lights its own hole and nothing past its edge
+  el('circle', { r: S * 1.15, fill: `url(#glow-${pid})` }, glow);
   const g = el('g', { class: 'cell', 'data-id': p.id }, gCells);
   g.style.setProperty('--ink-on', `hsl(${p.h} ${p.sat * .6}% 16%)`);
   const btn = el('g', { class: 'btn' }, g);
@@ -311,18 +312,15 @@ function counterBuild(p, n) {
   const o = p.odo || (p.odo = { g: el('g', { class: 'odo', transform: 'translate(0 18)' }, p.el.label), d: [] });
   while (o.g.firstChild) o.g.firstChild.remove();
   o.d = [];
-  const w = n * DW, x0 = -w / 2 + 3;
-  el('text', { class: 'odo-plus', x: x0 - 6 }, o.g).textContent = '+';
+  const w = n * DW, x0 = -w / 2;
   for (let i = 0; i < n; i++) {
     const x = x0 + i * DW + DW / 2;
     const dg = el('g', { transform: `translate(${x} 0)` }, o.g);
     const cid = 'odc-' + p.id + '-' + i;
     const cp = el('clipPath', { id: cid }, dg); el('rect', { x: -DW / 2 + .5, y: -DH / 2, width: DW - 1, height: DH, rx: 2 }, cp);
-    el('rect', { class: 'odo-bg', x: -DW / 2 + .5, y: -DH / 2, width: DW - 1, height: DH, rx: 2 }, dg);
     const win = el('g', { 'clip-path': `url(#${cid})` }, dg);
     const strip = el('g', {}, win);
     for (let k = 0; k <= 10; k++) el('text', { class: 'odo-d', y: k * DH }, strip).textContent = String(k % 10);
-    el('rect', { x: -DW / 2 + .5, y: -DH / 2, width: DW - 1, height: DH, rx: 2, fill: 'url(#drum)', 'pointer-events': 'none' }, dg);
     o.d.push({ strip, pos: 0, from: 0, to: 0, t0: 0 });
   }
   o.n = n; o.v = null;

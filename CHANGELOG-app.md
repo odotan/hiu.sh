@@ -2,6 +2,10 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.19
+- **Plain rolling digits:** the counter's digits no longer have a shaded box behind them; they're printed on the button like the name, and still roll up to each new number. The "+" in front is gone too: it shows just the number of points.
+- **Light stays in its hole:** a pressed button sits below the plate that holds the grid, so its light can't reach the plate around it. The glow of a lit button, and the slow breathing light while the other player's points count, now show only inside that button's own hexagonal hole, with nothing spilling past its edge into the gaps.
+
 ## v0.0.18
 - **Same view after an update:** when the app reloads itself for a new version, it comes back exactly where you were: the same zoom, the same spot, and the hexagon you double tapped into stays zoomed in (a double tap on it still zooms back out). The view is kept for that browser tab only.
 
