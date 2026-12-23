@@ -230,7 +230,8 @@ function syncHexes() {
     const f = flash.get(p.pub);
     if (f && f.until < Date.now()) flash.delete(p.pub);
     grid.setNote(p, f && f.until >= Date.now() ? f.text : null); // "gave 21" in place of the name for a moment
-    grid.setLabel(p, live !== null ? '+' + live : on ? '+0' : mine ? mine + ' pts' : '');
+    if (live !== null || on) grid.setCounter(p, live || 0); // the rolling number drums
+    else { grid.setCounter(p, null); grid.setLabel(p, mine ? mine + ' pts' : ''); }
   }
 }
 

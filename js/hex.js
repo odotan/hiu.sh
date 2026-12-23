@@ -79,6 +79,8 @@ grad('dome', 'radialGradient', [[0, '#ffffff2e'], [0.35, '#ffffff0a'], [0.7, '#0
 grad('spec', 'radialGradient', [[0, '#ffffffb0'], [0.5, '#ffffff30'], [1, '#ffffff00']]);
 // The name is printed on a sticker under the plastic, so it takes the dome's light too.
 grad('ink', 'linearGradient', [[0, '#ffffffd8'], [0.55, '#ffffffa8'], [1, '#ffffff70']], V);
+// the counter's number drums: darker at the top and bottom, where the drum curves away
+grad('drum', 'linearGradient', [[0, '#000000a0'], [0.3, '#00000000'], [0.7, '#00000000'], [1, '#000000a0']], V);
 grad('rim', 'linearGradient', [[0, '#ffffff80'], [0.45, '#ffffff14'], [0.75, '#00000020'], [1, '#00000090']], V);
 const clip = el('clipPath', { id: 'sockClip' }, defs); el('path', { d: PATH_IN }, clip);
 const made = new Set();
@@ -181,7 +183,7 @@ function build(p) {
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .32, 'stroke-width': 14, transform: 'translate(0 6)' }, ins);
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .45, 'stroke-width': 5, transform: 'translate(0 2.5)' }, ins);
   p.g = g; p.glow = glow;
-  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn, pts, name };
+  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn, pts, name, label };
   showLabel(p);
   p.v = { x: 0, y: 0, ty: -4, s: 1, on: 0, glow: 0 };
   p.anim = {};
@@ -277,6 +279,7 @@ window.HIUSH_GRID = {
     p.note = text || null;
     if (p.note) { p.el.name.textContent = p.note; p.el.name.classList.remove('emo'); } else showLabel(p);
   },
+  setCounter(p, v) { setCounter(p, v); },
   setLabel(p, text) { if (p.el && p.el.pts.textContent !== text) p.el.pts.textContent = text; },
   onTap: null, // js/game.js sets this: a tap on a real person's hexagon is a move in the game with them
   addPerson(pub, name) {
@@ -297,6 +300,61 @@ function pulse() {
   if (!waiting.size) { clearInterval(pulseTimer); pulseTimer = 0; return; }
   const t = performance.now() / 1000;
   for (const p of waiting) { p.pulse = REDUCED ? 0.25 : 0.12 + 0.18 * (0.5 - 0.5 * Math.cos(t * 2 * Math.PI / 2.4)); draw(p); }
+}
+// ---------- the counter: number drums, like an old electricity meter ----------
+// Each digit sits on its own drum turning on a level axle, so a new number rolls up from below.
+// Only the digits that change roll, and 9 rolls on round to 0. Drawn frame by frame (no CSS
+// transitions inside the grid, see "motion" above).
+const DW = 9, DH = 15, ROLL_MS = 260;
+const rolling = new Set(); let rollRaf = 0;
+function counterBuild(p, n) {
+  const o = p.odo || (p.odo = { g: el('g', { class: 'odo', transform: 'translate(0 18)' }, p.el.label), d: [] });
+  while (o.g.firstChild) o.g.firstChild.remove();
+  o.d = [];
+  const w = n * DW, x0 = -w / 2 + 3;
+  el('text', { class: 'odo-plus', x: x0 - 6 }, o.g).textContent = '+';
+  for (let i = 0; i < n; i++) {
+    const x = x0 + i * DW + DW / 2;
+    const dg = el('g', { transform: `translate(${x} 0)` }, o.g);
+    const cid = 'odc-' + p.id + '-' + i;
+    const cp = el('clipPath', { id: cid }, dg); el('rect', { x: -DW / 2 + .5, y: -DH / 2, width: DW - 1, height: DH, rx: 2 }, cp);
+    el('rect', { class: 'odo-bg', x: -DW / 2 + .5, y: -DH / 2, width: DW - 1, height: DH, rx: 2 }, dg);
+    const win = el('g', { 'clip-path': `url(#${cid})` }, dg);
+    const strip = el('g', {}, win);
+    for (let k = 0; k <= 10; k++) el('text', { class: 'odo-d', y: k * DH }, strip).textContent = String(k % 10);
+    el('rect', { x: -DW / 2 + .5, y: -DH / 2, width: DW - 1, height: DH, rx: 2, fill: 'url(#drum)', 'pointer-events': 'none' }, dg);
+    o.d.push({ strip, pos: 0, from: 0, to: 0, t0: 0 });
+  }
+  o.n = n; o.v = null;
+}
+function setCounter(p, v) {
+  if (!p.el) return;
+  if (v === null || v === undefined) { if (p.odo) p.odo.g.style.display = 'none'; p.el.pts.style.display = ''; return; }
+  p.el.pts.style.display = 'none';
+  const s = String(Math.max(0, Math.floor(v)));
+  if (!p.odo || p.odo.n !== s.length) counterBuild(p, s.length);
+  const o = p.odo; o.g.style.display = '';
+  if (o.v === s) return;
+  const now = performance.now();
+  s.split('').forEach((ch, i) => {
+    const d = o.d[i], want = +ch, have = Math.round(d.to) % 10;
+    if (o.v === null) { d.pos = d.from = d.to = want; d.strip.style.transform = `translateY(${-want * DH}px)`; return; }
+    if (have === want) return;
+    d.from = d.pos % 10; d.to = want > d.from ? want : want + 10; // always roll upward; 9 goes on to 0
+    if (d.to - d.from > 10) d.to -= 10;
+    d.t0 = now; rolling.add(d);
+  });
+  o.v = s;
+  if (rolling.size && !rollRaf) rollRaf = requestAnimationFrame(rollFrame);
+}
+function rollFrame(now) {
+  for (const d of rolling) {
+    const t = REDUCED ? 1 : Math.min(1, (now - d.t0) / ROLL_MS), e = 1 - (1 - t) * (1 - t);
+    d.pos = d.from + (d.to - d.from) * e;
+    if (t >= 1) { d.pos = d.to % 10; rolling.delete(d); }
+    d.strip.style.transform = `translateY(${(-d.pos * DH).toFixed(2)}px)`;
+  }
+  rollRaf = rolling.size ? requestAnimationFrame(rollFrame) : 0;
 }
 function onPeople() { document.dispatchEvent(new Event('hiush:people')); }
 
@@ -361,7 +419,14 @@ function popClose() {
 // ---------- view: pan and zoom ----------
 let tx = 0, ty = 0, k = 1;
 // Whole pixels for the view's offset, so the grid never shifts by a fraction of a pixel when a button moves.
-function apply() { world.setAttribute('transform', `translate(${Math.round(tx)} ${Math.round(ty)}) scale(${k})`); }
+function apply() { world.setAttribute('transform', `translate(${Math.round(tx)} ${Math.round(ty)}) scale(${k})`); clearTimeout(viewTimer); viewTimer = setTimeout(saveView, 300); }
+// The view (where you've panned and zoomed, and which hexagon a double tap zoomed into) is kept for
+// this tab, so a reload for a new version lands on exactly the same view.
+let viewTimer = 0;
+function saveView() {
+  try { sessionStorage.setItem('hiush.view', JSON.stringify({ tx, ty, k, w: innerWidth, h: innerHeight, dz: typeof dz !== 'undefined' ? dz : null })); } catch (e) {}
+}
+window.HIUSH_SAVE_VIEW = saveView;
 function centreView() {
   k = Math.max(MIN_K, Math.min(1, innerWidth / (W * 6.2), innerHeight / (ROW * 7.2)));
   tx = innerWidth / 2; ty = innerHeight / 2 + 20; apply();
@@ -472,6 +537,14 @@ function endPointer(e, cancelled) {
 // so a double tap never sends a HiU. Other buttons switch at once, and a double tap switches them back.
 const DOUBLE_MS = 280;
 let lastTap = null, dz = null; // dz: the view before the double-tap zoom, and the place zoomed into
+try { // back to the view this tab had before a reload
+  const v = JSON.parse(sessionStorage.getItem('hiush.view') || 'null');
+  if (v && isFinite(v.k) && v.k > 0) {
+    const dx = (innerWidth - v.w) / 2, dy = (innerHeight - v.h) / 2;
+    tx = v.tx + dx; ty = v.ty + dy; k = v.k; apply();
+    if (v.dz && v.dz.view) dz = { at: v.dz.at, view: { tx: v.dz.view.tx + dx, ty: v.dz.view.ty + dy, k: v.dz.view.k } };
+  }
+} catch (e) {}
 function tapped(f) {
   const now = performance.now();
   if (lastTap && now - lastTap.t < DOUBLE_MS && Math.hypot(f.x - lastTap.x, f.y - lastTap.y) < 40) {
@@ -497,7 +570,7 @@ function zoomToSpot(x, y) {
   for (const [r, c] of SLOTS) { const [cx, cy] = centre(r, c), d = Math.hypot(cx - wx, cy - wy); if (d < bd) { bd = d; best = [r, c, cx, cy]; } }
   if (!best) return;
   const k2 = key(best[0], best[1]);
-  if (dz && dz.at === k2) { const back = dz.view; dz = null; camTo(back, () => 0, 320); return; } // zoom back out
+  if (dz && dz.at === k2) { const back = dz.view; dz = null; camTo(back, () => 0, 320, saveView); return; } // zoom back out
   if (!dz) dz = { view: { tx, ty, k } };
   dz.at = k2;
   const r = popRect(null, 'close');

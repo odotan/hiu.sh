@@ -2,6 +2,12 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.18
+- **Same view after an update:** when the app reloads itself for a new version, it comes back exactly where you were: the same zoom, the same spot, and the hexagon you double tapped into stays zoomed in (a double tap on it still zooms back out). The view is kept for that browser tab only.
+
+## v0.0.17
+- **A rolling counter:** the points counter on your hexagon now looks like an old electricity meter. Each digit sits on its own little drum turning on a level axle, so when the number goes up the new digit rolls up from below. Only the digits that change roll, and a 9 rolls on round to 0 as the next digit moves up one.
+
 ## v0.0.16
 - **Counter no longer freezes after the Solana part:** the Solana part counted real Solana slot numbers, but the slot saved in the cache could be a few seconds old, so the counter raced to around 29 at once. When the first Ethereum block came, the count switched to an estimate that was lower, and the counter held its highest number until the estimate caught up, which could take minutes. The Solana part is now counted by time (one slot every 400 ms from your press, as Solana keeps a steady pace) and ends exactly where the Ethereum part begins, so after the first Ethereum block the counter goes up by one with every Ethereum block, every 12 seconds. It also moves smoothly, a slot at a time, instead of in jumps. Both phones need this version for their counts to agree.
 

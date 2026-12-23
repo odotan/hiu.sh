@@ -13,6 +13,7 @@
   }
   function go() {
     if (popupOpen()) return; // try again on the next check
+    if (window.HIUSH_SAVE_VIEW) window.HIUSH_SAVE_VIEW(); // keep the exact view across the reload
     var t = document.getElementById('toast');
     if (t) { t.textContent = 'Updating to ' + found + '…'; t.classList.add('show'); }
     setTimeout(function () { location.replace(location.pathname + '?v=' + encodeURIComponent(found.slice(1)) + location.hash); }, 600);

@@ -32,6 +32,10 @@ button:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
 .cell text{fill:#ffffffa0;font-weight:700;font-size:13px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .cell.on text{fill:var(--ink-on)}
 .cell text.pts{font-size:11px;font-weight:600}
+.cell text.odo-d{font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+.cell text.odo-plus{font-size:12px;font-weight:800}
+.cell .odo-bg{fill:#ffffff24}
+.cell.on .odo-bg{fill:#ffffff55}
 .cell text.name{fill:url(#ink);font-size:14px;font-weight:800;letter-spacing:.2px;stroke:#00000038;stroke-width:.6px;paint-order:stroke}
 .cell.on text.name{fill:var(--ink-on);stroke:#ffffff30}
 .cell text.name.emo{font-size:30px;stroke:none;opacity:.92}
