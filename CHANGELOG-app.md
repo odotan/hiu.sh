@@ -2,6 +2,14 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.4
+Start a game by scanning a code.
+
+- **Your code:** Add now shows a QR code of your hiu.sh address, so another player can scan it with their phone. It holds only your public address, never your private key or your poem. Back up has a Show my code button too.
+- **Scanning theirs:** Scan their code opens the camera and reads the other player's code. Where the camera can't be used, Use a photo instead reads the code from a picture. Everything is read on the phone; nothing is sent anywhere.
+- **Add and play:** after a scan (or a pasted address), Add and play puts them on the grid, switches them on, and opens Play with a game between the two of you, ready for Send HiU.
+- **Library:** QR codes are drawn and read by paulmillr-qr 0.3.0, the same unmodified files the phrase-to-seed project uses, with its source and hashes in external/.
+
 ## v0.0.3
 hiu.sh now lives only at https://hiu.sh/. The link preview (its address and picture) points there, and so does the README. The CNAME file that tells GitHub Pages to use the hiu.sh domain is kept in the project.
 

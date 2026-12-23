@@ -236,6 +236,7 @@ people.forEach(build);
 // Used by js/game.js: who is on the grid, and adding a real person by their address.
 window.HIUSH_GRID = {
   people,
+  setOn(p, on) { setOn(p, on); },
   addPerson(pub, name) {
     const id = 'k' + pub.slice(0, 16);
     if (byId.has(id)) return byId.get(id);

@@ -134,3 +134,22 @@ ChaCha20, used for NIP-44 encryption.
   - `f70f565687924bfb33eb1ee13ed0cb664960ff1ea5ee26b760a3e0f7861978f8`  esm/package.json
   - `f36671a5487c9c5050efacb58011c37c24c55a889803cb036cf9d9a6347c1e2d`  LICENSE
   - `ce52c396efb7421146dbd6729ad92b511ca52922fee5da804c587866348381cd`  package.json
+
+## @paulmillr/qr 0.3.0
+QR codes: drawing (encode) and reading (decode). Added in hiu.sh for the address QR and the scanner.
+
+- Folder: external/paulmillr-qr-0.3.0/
+- Original repository: https://github.com/paulmillr/qr
+- Release tag: 0.3.0 (published to npm 2024-11-22)
+- Commit: afff28ee80154207a3dda46ca552f1028a4f0fa6
+- npm package: @paulmillr/qr@0.3.0
+- npm provenance: yes. The release was built by GitHub Actions (.github/workflows/publish-npm.yml) from tag 0.3.0, commit afff28ee80154207a3dda46ca552f1028a4f0fa6, and npm holds a signed statement saying so: https://registry.npmjs.org/-/npm/v1/attestations/@paulmillr%2fqr@0.3.0
+- npm tarball: https://registry.npmjs.org/@paulmillr/qr/-/qr-0.3.0.tgz
+- npm tarball integrity (as npm lists it): sha512-3s/cagXuoXTA2gWSfSfJNanNgm2ifmqgoX8WLOs5//3qrIJ3WWHFjqFqCxvYGf46Afwv6PctT9eAOXLDGwp96Q==
+- Files (SHA-256):
+  - `7f37b4f35ed129a2ccf7994766c54c93fa8c97cf8ed13c8599917636258abec1`  esm/index.js
+  - `7fc36807febb175b946fb6f1a0d8f7693c8540669f174781d461a584f86ee393`  esm/decode.js
+  - `2ce1adbdeda823b44d6f39dc05828240810979ba1314dace973096d1df1a799f`  esm/package.json
+  - `f9946796a8a5bd5981565142fa42e3b0cc36aef6f80e86beaf5905b3c0fef1b5`  LICENSE
+  - `07a9f887e9215644439b808628b09f8eece932d79130ff563f958f3a1783e684`  LICENSE-MIT
+  - `f5fcbca557764b1d29f6a6263bb9c07e4aa6766fc0ac06d5e22cb5dbab98dcb4`  package.json

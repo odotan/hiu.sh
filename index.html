@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="css/hex.css">
 <script>
   // Version: PAGE_VERSION is the only place it is written.
-  window.PAGE_VERSION = 'v0.0.3';
+  window.PAGE_VERSION = 'v0.0.4';
   document.title = 'hiu.sh (' + window.PAGE_VERSION + ')';
 </script>
 </head>
@@ -65,7 +65,7 @@
       <h3>Your hiu.sh address</h3>
       <p class="small">Share this so people can add you and play. It is safe to share.</p>
       <code id="addr">…</code>
-      <div class="row"><button id="copyAddr" type="button">Copy address</button></div>
+      <div class="row"><button id="copyAddr" type="button">Copy address</button><button id="showQr" type="button">Show my code</button></div>
       <p class="small">Ethereum address from the same words: <span id="ethAddr"></span></p>
       <p id="state" class="small"></p>
       <div class="row"><button id="wrote" class="main" type="button">I wrote it down</button><button id="useSaved" type="button">Use a poem I saved</button></div>
@@ -104,11 +104,20 @@
   <section role="dialog" aria-modal="true" aria-labelledby="a-title">
     <button id="a-close" class="x" type="button" aria-label="Close">×</button>
     <h2 id="a-title">Add a person</h2>
-    <p>Paste their hiu.sh address. They find it under Back up.</p>
+    <p>Let them scan your code, or scan theirs.</p>
+    <div id="myQr" class="qr" role="img" aria-label="QR code of your hiu.sh address"></div>
+    <div class="row"><button id="scanBtn" type="button">Scan their code</button><button id="copyMine" type="button">Copy my address</button></div>
+    <div id="scanBox" hidden>
+      <video id="scanVideo" playsinline muted></video>
+      <p id="scanMsg" class="small">Point the camera at their code.</p>
+      <div class="row"><label class="btnlike" for="scanFile">Use a photo instead</label><button id="scanStop" type="button">Stop</button></div>
+      <input id="scanFile" type="file" accept="image/*" capture="environment" hidden>
+    </div>
+    <p class="small">Or paste their address. They find it under Back up.</p>
     <input id="addA" type="text" placeholder="npub1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Their hiu.sh address">
     <input id="addName" type="text" placeholder="Name on the hexagon" maxlength="12" autocomplete="off" aria-label="Name on the hexagon">
     <p id="addMsg" class="small"></p>
-    <div class="row"><button id="addGo" class="main" type="button">Add</button></div>
+    <div class="row"><button id="addGo" class="main" type="button">Add and play</button></div>
   </section>
 </div>
 <script src="js/hex.js"></script>
@@ -136,6 +145,8 @@
     "@noble/ciphers/chacha": "./external/noble-ciphers-0.5.3/esm/chacha.js",
     "@noble/curves/secp256k1": "./external/noble-curves-1.4.0/esm/secp256k1.js",
     "@noble/curves/abstract/modular": "./external/noble-curves-1.4.0/esm/abstract/modular.js",
+    "@paulmillr/qr": "./external/paulmillr-qr-0.3.0/esm/index.js",
+    "@paulmillr/qr/decode.js": "./external/paulmillr-qr-0.3.0/esm/decode.js",
     "@scure/base": "./external/scure-base-1.1.7/lib/esm/index.js",
     "@scure/bip39": "./external/scure-bip39-1.3.0/esm/index.js",
     "@scure/bip39/wordlists/english": "./external/scure-bip39-1.3.0/esm/wordlists/english.js",

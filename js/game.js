@@ -22,6 +22,8 @@
    Block stamps come from public sources with no account: mempool.space (Bitcoin),
    ethereum-rpc.publicnode.com (Ethereum) and api.mainnet-beta.solana.com (Solana). */
 import * as N from './nostr.js';
+import encodeQR from '@paulmillr/qr';
+import decodeQR from '@paulmillr/qr/decode.js';
 
 const $ = id => document.getElementById(id);
 const GAMES_KEY = 'hiush.games.v1', SEEN_KEY = 'hiush.seen.v1';
@@ -203,16 +205,101 @@ $('send').onclick = () => {
   $('sendMsg').textContent = sendHiu(g) || 'Sent to ' + (g.members.length - 1) + (g.members.length > 2 ? ' people.' : ' person.');
 };
 
-// ---------- adding a person ----------
-$('addBtn').onclick = () => { $('addA').value = ''; $('addName').value = ''; $('addMsg').textContent = ''; $('addSheet').hidden = false; };
-$('a-close').onclick = () => { $('addSheet').hidden = true; };
+// ---------- adding a person: your code to scan, and a scanner for theirs ----------
+// The code holds only your public hiu.sh address (nostr:npub1...), never a private key.
+function qrSvg(text) {
+  const rows = encodeQR(text, 'raw', { ecc: 'medium', border: 2 });
+  const n = rows.length;
+  let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (rows[y][x]) d += `M${x} ${y}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><rect width="${n}" height="${n}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+}
+function openAdd() {
+  $('addA').value = ''; $('addName').value = ''; $('addMsg').textContent = '';
+  $('myQr').innerHTML = qrSvg('nostr:' + me.npub);
+  $('scanBox').hidden = true; $('addSheet').hidden = false;
+}
+function closeAdd() { stopScan(); $('addSheet').hidden = true; }
+$('addBtn').onclick = openAdd;
+$('showQr').onclick = () => { $('sheet').hidden = true; openAdd(); };
+$('a-close').onclick = closeAdd;
+$('copyMine').onclick = async e => {
+  const b = e.currentTarget, was = b.textContent;
+  try { await navigator.clipboard.writeText(me.npub); b.textContent = 'Copied'; } catch (err) { b.textContent = 'Copy blocked here'; }
+  setTimeout(() => { b.textContent = was; }, 1600);
+};
+
+let stream = null, scanTimer = 0;
+const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+function readImage(src, w, h) { // src: video or image; gives the text of a QR code in it, or null
+  const s = Math.min(1, 800 / Math.max(w, h));
+  canvas.width = Math.max(1, Math.round(w * s)); canvas.height = Math.max(1, Math.round(h * s));
+  ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  try { return decodeQR({ width: img.width, height: img.height, data: img.data }); } catch (e) { return null; }
+}
+function found(text) {
+  const pub = text && N.parseAddress(text);
+  if (!pub || !N.validPub(pub)) { $('scanMsg').textContent = 'That code isn\u2019t a hiu.sh address. Try their code under Add.'; return false; }
+  stopScan();
+  if (pub === me.pub) { $('addMsg').textContent = 'That\u2019s your own code.'; return true; }
+  $('addA').value = N.npub(pub);
+  const known = personOf(pub);
+  $('addName').value = known ? known.name : '';
+  $('addMsg').textContent = known ? 'You already have ' + known.name + '. Tap Add and play.' : 'Got it. Give them a name, then tap Add and play.';
+  if (!known) $('addName').focus();
+  buzzOnce();
+  return true;
+}
+const buzzOnce = () => { try { navigator.vibrate && navigator.vibrate(20); } catch (e) {} };
+async function startScan() {
+  $('scanBox').hidden = false;
+  $('scanMsg').textContent = 'Point the camera at their code.';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    const v = $('scanVideo'); v.srcObject = stream; await v.play();
+    const tick = () => {
+      if (!stream) return;
+      if (v.videoWidth && found(readImage(v, v.videoWidth, v.videoHeight) || '') === true) return;
+      scanTimer = setTimeout(tick, 250);
+    };
+    tick();
+  } catch (e) {
+    stopScan(); $('scanBox').hidden = false;
+    $('scanMsg').textContent = 'The camera isn\u2019t available here. Use a photo of their code instead.';
+  }
+}
+function stopScan() {
+  clearTimeout(scanTimer);
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  const v = $('scanVideo'); if (v) v.srcObject = null;
+  $('scanBox').hidden = true;
+}
+$('scanBtn').onclick = startScan;
+$('scanStop').onclick = stopScan;
+$('scanFile').onchange = async e => {
+  const f = e.target.files && e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const text = readImage(bmp, bmp.width, bmp.height);
+    if (!text) { $('scanBox').hidden = false; $('scanMsg').textContent = 'No code found in that photo. Try again closer and straight on.'; return; }
+    found(text);
+  } catch (err) { $('scanMsg').textContent = 'That photo couldn\u2019t be read.'; }
+};
+
 $('addGo').onclick = () => {
   const pub = N.parseAddress($('addA').value);
   if (!pub || !N.validPub(pub)) { $('addMsg').textContent = 'That isn\u2019t a hiu.sh address. It starts with npub1.'; return; }
   if (pub === me.pub) { $('addMsg').textContent = 'That\u2019s your own address.'; return; }
   const name = $('addName').value.trim().slice(0, 12) || 'friend';
-  if (!grid.addPerson(pub, name)) { $('addMsg').textContent = 'The grid is full.'; return; }
-  $('addSheet').hidden = true;
+  const p = grid.addPerson(pub, name);
+  if (!p) { $('addMsg').textContent = 'The grid is full.'; return; }
+  if (!p.on) grid.setOn(p, true);
+  closeAdd();
+  // straight to a game with them
+  const g = gameFor([me.pub, pub]); current = g.id; saveGames();
+  $('gameSheet').hidden = false; startPolling(); paint();
 };
 
 // ---------- start ----------
