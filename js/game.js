@@ -186,7 +186,7 @@ function sendHiu(g) {
 }
 // What the relays said about each HiU sent, so the phone can tell you whether it got out.
 const outbox = new Map(); let lastSend = null, lastCredit = null;
-const flash = new Map(); // pub -> {text, until}: a short note on a person's button, in its points line ("gave +5", "got 22")
+const flash = new Map(); // pub -> {text, until}: a short note on a person's button, in its points line ("gave 5", "got 22")
 const note = (p, text, ms = 3000) => { if (p && p.pub) flash.set(p.pub, { text, until: Date.now() + ms }); };
 function onOk(id, url, ok, msg) {
   const t = outbox.get(id); if (!t) return;
@@ -196,7 +196,7 @@ function onOk(id, url, ok, msg) {
 function showSent(t) {
   const who = t.to.map(nameOf).join(', ');
   const n = new Set([...t.took].map(u => u)).size;
-  if (n) { toastHide(); return; } // it got out: "gave +N" is already on their button
+  if (n) { toastHide(); return; } // it got out: "gave N" is already on their button
   // a refusal from one relay is normal while others still answer; the 8-second check below speaks up if none took it
 }
 let toastTimer = 0;
@@ -227,7 +227,7 @@ async function tapPerson(p) {
   if (err) { grid.setOn(p, false, true); buzz(6); toast(err); return; }
   current = g.id;
   flash.delete(p.pub); // a note like "tap to start" is done once you press
-  if (lastCredit) note(p, 'gave +' + lastCredit.points); // shown on their button
+  if (lastCredit) note(p, 'gave ' + lastCredit.points); // shown on their button
   setTimeout(() => { if (lastSend && !lastSend.took.size && Date.now() - lastSend.t0 > 7000) toast('No relay has taken it yet' + (lastSend.refused.size ? ' (' + [...lastSend.refused.values()][0].slice(0, 60) + ')' : '') + '. It keeps trying; relays ' + relayCount[0] + ' of ' + relayCount[1] + ' connected.', 6000); }, 8000);
 }
 grid.onTap = tapPerson;
@@ -243,7 +243,7 @@ function syncHexes() {
     const f = flash.get(p.pub);
     if (f && f.until < Date.now()) flash.delete(p.pub);
     grid.setNote(p, null);
-    if (f && f.until >= Date.now()) { grid.setCounter(p, null); grid.setLabel(p, f.text); } // "gave +21" on the button, in the points line, for 3 s
+    if (f && f.until >= Date.now()) { grid.setCounter(p, null); grid.setLabel(p, f.text); } // "gave 21" on the button, in the points line, for 3 s
     else if (live !== null || on) grid.setCounter(p, live || 0); // the rolling number drums
     else { grid.setCounter(p, null); grid.setLabel(p, mine ? mine + ' pts' : ''); }
     // the 12-second clock sweep while Ethereum blocks are counted, started at the latest block

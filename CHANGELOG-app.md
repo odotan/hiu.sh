@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.23
+- **"gave 5" without the plus:** the note on the button when you press now reads "gave 5", matching "got 22".
+
 ## v0.0.22
 - **"got 22" on the button:** when someone presses back and points come to you, their button says "got 22" (or however many you got) for 3 seconds, in the points line, the same way "gave +5" shows when you press. The text box no longer pops up for it.
 - **No text box for everyday things:** the first press from someone shows "your turn" on their button, tapping a button that's waiting shows "waiting" on it, and a newly added person's button shows "tap to start". The box now only appears when something goes wrong, like no relay taking a press after 8 seconds.
