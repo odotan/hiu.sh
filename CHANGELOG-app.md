@@ -2,6 +2,14 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.12
+A cache of the latest blocks, and presses that never wait.
+
+- **The cache:** the app keeps the latest Solana, Ethereum and Bitcoin blocks in this browser. It refreshes them when you open the app or come back to it, every few seconds while it's open, and whenever a HiU is made.
+- **Every HiU carries all three:** a press takes the latest Solana, Ethereum and Bitcoin blocks from the cache and goes at once; together the three place it in time to under a second. The "Still getting the latest blocks" message is gone.
+- **Faster refreshes:** each chain is asked of all its sources at the same time (two each), and the first good answer wins; every request gives up after 6 seconds.
+- A chain the phone has never read is left empty in the HiU and counts nothing, instead of stopping the press.
+
 ## v0.0.11
 Seeing the other side's turn.
 

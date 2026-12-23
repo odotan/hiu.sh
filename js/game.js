@@ -35,6 +35,12 @@ const grid = window.HIUSH_GRID;
 
 // ---------- block stamps ----------
 const tips = { sol: null, eth: null, btc: null }, tipAt = { sol: 0, eth: 0, btc: 0 };
+// Ofir's cache of the latest blocks: kept in this browser, refreshed when the app opens (and comes back
+// to the front), every few seconds while it's open, and whenever a HiU is made.
+const TIPS_KEY = 'hiush.tips.v1';
+try { const t = JSON.parse(localStorage.getItem(TIPS_KEY) || 'null'); if (t) for (const k of ['sol', 'eth', 'btc']) if (t[k]) { tips[k] = t[k].v; tipAt[k] = t[k].at; } } catch (e) {}
+const saveTips = () => { try { localStorage.setItem(TIPS_KEY, JSON.stringify(Object.fromEntries(['sol', 'eth', 'btc'].filter(k => tips[k]).map(k => [k, { v: tips[k], at: tipAt[k] }])))); } catch (e) {} };
+const refreshTips = () => { poll('sol', getSol); poll('eth', getEth); poll('btc', getBtc); };
 // Every request gives up after 6 seconds, so a connection that hangs on a phone can't stall the
 // block reads for good (it did: the Bitcoin read waited forever and every press said "waiting for Bitcoin").
 function fetchT(url, opts = {}, ms = 6000) {
@@ -45,29 +51,25 @@ async function post(url, method, params) {
   const r = await fetchT(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
   const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result;
 }
+// Each chain is asked of all its sources at once; the first good answer wins.
 async function getSol() {
-  for (const u of ['https://api.mainnet-beta.solana.com', 'https://solana-rpc.publicnode.com']) {
-    try { const r = await post(u, 'getLatestBlockhash', [{ commitment: 'confirmed' }]); return { slot: r.context.slot, hash: r.value.blockhash }; } catch (e) {}
-  }
-  throw new Error('solana');
+  return Promise.any(['https://api.mainnet-beta.solana.com', 'https://solana-rpc.publicnode.com'].map(async u => {
+    const r = await post(u, 'getLatestBlockhash', [{ commitment: 'confirmed' }]); return { slot: r.context.slot, hash: r.value.blockhash };
+  }));
 }
 async function getEth() {
-  for (const u of ['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com']) {
-    try { const b = await post(u, 'eth_getBlockByNumber', ['latest', false]); return { n: parseInt(b.number, 16), hash: b.hash, ts: parseInt(b.timestamp, 16) }; } catch (e) {}
-  }
-  throw new Error('ethereum');
+  return Promise.any(['https://ethereum-rpc.publicnode.com', 'https://eth.llamarpc.com'].map(async u => {
+    const b = await post(u, 'eth_getBlockByNumber', ['latest', false]); return { n: parseInt(b.number, 16), hash: b.hash, ts: parseInt(b.timestamp, 16) };
+  }));
 }
 // Bitcoin from mempool.space, or from blockstream.info if that one doesn't answer (same API).
 const BTC_APIS = ['https://mempool.space/api', 'https://blockstream.info/api'];
 async function getBtc() {
-  for (const u of BTC_APIS) {
-    try {
-      const r = await fetchT(u + '/blocks'); if (!r.ok) continue;
-      const b = (await r.json())[0];
-      if (b && b.height) return { h: b.height, hash: b.id, ts: b.timestamp };
-    } catch (e) {}
-  }
-  throw new Error('bitcoin');
+  return Promise.any(BTC_APIS.map(async u => {
+    const r = await fetchT(u + '/blocks'); if (!r.ok) throw new Error(r.status);
+    const b = (await r.json())[0]; if (!b || !b.height) throw new Error('empty');
+    return { h: b.height, hash: b.id, ts: b.timestamp };
+  }));
 }
 const btcTimes = new Map(); // height -> time, for the first Bitcoin block after a stamp
 async function btcTime(h) {
@@ -84,7 +86,7 @@ async function btcTime(h) {
 let polling = 0;
 async function poll(name, fn) {
   try {
-    const v = await fn(); const old = tips[name]; tips[name] = v; tipAt[name] = Date.now();
+    const v = await fn(); const old = tips[name]; tips[name] = v; tipAt[name] = Date.now(); saveTips();
     if (name === 'eth' && !old) waiting.splice(0).forEach(receive);
     if (!old || JSON.stringify(old) !== JSON.stringify(v)) paint();
   }
@@ -95,6 +97,8 @@ function startPolling() {
   // until a chain's first block has loaded, ask again every 3 seconds
   const loop = (name, fn, ms) => { const go = async () => { if (!document.hidden) await poll(name, fn); setTimeout(go, tips[name] ? ms : 3000); }; go(); };
   loop('sol', getSol, 2000); loop('eth', getEth, 4000); loop('btc', getBtc, 30000);
+  // coming back to the app: read all three straight away, as the reads pause while it's hidden
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTips(); });
 }
 // For the counter on your hexagon between block reads (Ofir, 2026-12-23): Solana and Ethereum keep a
 // steady pace, so they are counted by time (a slot every 400 ms, a block every 12 s) and put right
@@ -102,8 +106,8 @@ function startPolling() {
 function liveStamp() {
   const s = stamp(); if (!s) return null;
   const ms = Date.now(), now = Math.floor(ms / 1000);
-  const sol = { ...s.sol, slot: s.sol.slot + Math.max(0, Math.floor((ms - tipAt.sol) / SLOT_MS)) };
-  const ahead = Math.max(0, Math.floor((now - s.eth.ts) / ETH_S));
+  const sol = s.sol && { ...s.sol, slot: s.sol.slot + Math.max(0, Math.floor((ms - tipAt.sol) / SLOT_MS)) };
+  const ahead = s.eth ? Math.max(0, Math.floor((now - s.eth.ts) / ETH_S)) : 0;
   const eth = ahead ? { ...s.eth, n: s.eth.n + ahead, ts: s.eth.ts + ahead * ETH_S } : s.eth;
   return { sol, eth, btc: s.btc, at: now };
 }
@@ -113,13 +117,14 @@ function liveCount(g) {
   const k = g.id + ':' + g.anchor.at + ':' + g.turn, v = Math.max(points(g.anchor, s), (shown.get(k) || 0));
   shown.set(k, v); return v;
 }
-// A press needs Solana and Ethereum (the Ethereum block is the proof). Bitcoin goes in when it is
-// known; without it the points simply can't reach the Bitcoin part, which takes 10 minutes anyway.
-const stamp = () => (tips.sol && tips.eth) ? { sol: tips.sol, eth: tips.eth, btc: tips.btc || null, at: Math.floor(Date.now() / 1000) } : null;
+// Ofir's rule: a HiU carries the latest Solana, Ethereum and Bitcoin blocks from the cache, together
+// placing it in time to under a second, and a press never waits. A chain never read is left empty.
+const stamp = () => (tips.sol || tips.eth || tips.btc) ? { sol: tips.sol || null, eth: tips.eth || null, btc: tips.btc || null, at: Math.floor(Date.now() / 1000) } : null;
 
 // ---------- points ----------
 function points(a, b) { // a: the stamp when the clock started, b: the stamp now or of the response
-  if (b.eth.n <= a.eth.n) return Math.min(SOL_CAP, Math.max(0, b.sol.slot - a.sol.slot));
+  const solPart = () => (a.sol && b.sol) ? Math.min(SOL_CAP, Math.max(0, b.sol.slot - a.sol.slot)) : 0;
+  if (!a.eth || !b.eth || b.eth.n <= a.eth.n) return solPart(); // a chain that wasn't known yet counts nothing
   const p1 = Math.min(SOL_CAP, Math.max(0, Math.round((a.eth.ts + ETH_S - a.at) * SOL_PER_S)));
   if (!a.btc || !b.btc || b.btc.h <= a.btc.h) return p1 + (b.eth.n - a.eth.n);
   const first = btcTimes.get(a.btc.h + 1) ?? (a.btc.ts + 600);
@@ -144,7 +149,7 @@ const nameOf = pub => pub === me.pub ? 'You' : (personOf(pub) ? personOf(pub).na
 let me = null, relays = null, relayCount = [0, N.RELAYS.length], dropped = 0, current = null, unseen = 0;
 
 function sendHiu(g) {
-  const s = stamp(); if (!s) return 'Still getting the latest blocks (waiting for ' + ['sol', 'eth'].filter(k => !tips[k]).map(k => ({ sol: 'Solana', eth: 'Ethereum', btc: 'Bitcoin' })[k]).join(', ') + '). Try again in a moment.';
+  const s = stamp() || { sol: null, eth: null, btc: null, at: Math.floor(Date.now() / 1000) };
   if (ended(g)) { g.holder = null; g.anchor = null; }
   let credit = null;
   if (g.holder && g.holder !== me.pub) {
@@ -195,11 +200,9 @@ async function tapPerson(p) {
   if (g.holder === me.pub && !ended(g)) { buzz(6); toast('Waiting for ' + p.name + ' to press back.'); return; }
   if (sending) return;
   sending = p.pub; grid.setOn(p, true, true); buzz(12);
-  // every HiU cites the latest Ethereum block, so read it (and Solana) fresh before sending
-  const fresh = (name, fn) => Promise.race([poll(name, fn), new Promise(r => setTimeout(r, 2500))]);
-  await Promise.all([fresh('eth', getEth), fresh('sol', getSol)]);
   sending = null;
   const err = sendHiu(g);
+  refreshTips(); // a HiU was made: refresh the cache
   if (err) { grid.setOn(p, false, true); buzz(6); toast(err); return; }
   current = g.id;
   if (lastCredit) flash.set(p.pub, { text: 'gave ' + lastCredit.points, until: Date.now() + 2500 });
@@ -231,13 +234,13 @@ function receive(w) {
   seen.push(w.id);
   const now = Math.floor(Date.now() / 1000), d = m.data;
   relays.publish(N.deletion(w.id, me.priv)); // delivered: the relays can let it go
-  if (!d || d.app !== 'hiu.sh' || d.type !== 'hiu' || !Array.isArray(d.group) || !d.stamp || !d.stamp.eth) { saveGames(); return; }
+  if (!d || d.app !== 'hiu.sh' || d.type !== 'hiu' || !Array.isArray(d.group) || !d.stamp) { saveGames(); return; }
   if (m.expires && m.expires < now) { saveGames(); return; }
   if (m.at < SINCE) { saveGames(); return; }
   if (!d.group.includes(m.from) || !d.group.includes(me.pub) || !d.group.every(N.validPub)) { saveGames(); return; }
   // freshness check
   const ref = now - m.at < 60 ? tips.eth.n : tips.eth.n - Math.floor((now - m.at) / ETH_S);
-  if (d.stamp.eth.n < ref - SLACK) { dropped++; saveGames(); paint(); toast('A HiU from ' + nameOf(m.from) + ' came too late and was thrown away.'); return; }
+  if (d.stamp.eth && d.stamp.eth.n < ref - SLACK) { dropped++; saveGames(); paint(); toast('A HiU from ' + nameOf(m.from) + ' came too late and was thrown away.'); return; }
   for (const pub of d.group) if (pub !== me.pub && !personOf(pub)) grid.addPerson(pub, 'new ' + N.npub(pub).slice(5, 9));
   const g = gameFor(d.group);
   let mine = null;
