@@ -74,6 +74,11 @@ const PATH_IN = hexPath(R_IN, 8);
 const V = { x1: 0, y1: 0, x2: 0, y2: 1 };
 grad('sockWall', 'linearGradient', [[0, '#07060a'], [0.55, '#15131c'], [1, '#3a3548']], V);
 grad('sheen', 'linearGradient', [[0, '#ffffff55'], [0.38, '#ffffff12'], [0.5, '#ffffff00']], V);
+// The top is a low dome, like a bubble in bubble wrap: light where it bulges up, darker toward the rim.
+grad('dome', 'radialGradient', [[0, '#ffffff2e'], [0.35, '#ffffff0a'], [0.7, '#00000000'], [1, '#00000059']], { cx: .44, cy: .36, r: .72 });
+grad('spec', 'radialGradient', [[0, '#ffffffb0'], [0.5, '#ffffff30'], [1, '#ffffff00']]);
+// The name is printed on a sticker under the plastic, so it takes the dome's light too.
+grad('ink', 'linearGradient', [[0, '#ffffffd8'], [0.55, '#ffffffa8'], [1, '#ffffff70']], V);
 grad('rim', 'linearGradient', [[0, '#ffffff80'], [0.45, '#ffffff14'], [0.75, '#00000020'], [1, '#00000090']], V);
 const clip = el('clipPath', { id: 'sockClip' }, defs); el('path', { d: PATH_IN }, clip);
 const made = new Set();
@@ -122,8 +127,9 @@ if (saved && saved.pos) {
   const on = new Set(saved.on || []); people.forEach(p => { p.on = on.has(p.id) || (!!p.me && saved.v !== 2); });
 } else people.forEach(p => { p.on = !!p.me; });
 function save() {
-  const pos = {}; people.forEach(p => { pos[p.id] = [p.r, p.c]; });
-  try { localStorage.setItem(KEY, JSON.stringify({ v: 2, pos, on: people.filter(p => p.on).map(p => p.id) })); } catch (e) {}
+  const kept = people.filter(p => !p.demo); // demo buttons are never saved
+  const pos = {}; kept.forEach(p => { pos[p.id] = [p.r, p.c]; });
+  try { localStorage.setItem(KEY, JSON.stringify({ v: 2, pos, on: kept.filter(p => p.on).map(p => p.id) })); } catch (e) {}
 }
 
 // ---------- drawing ----------
@@ -135,6 +141,18 @@ for (const [r, c] of SLOTS) {
   el('path', { class: 'floor', d: PATH_FLOOR, transform: 'translate(0 2)' }, g);
   sockEls.set(key(r, c), g);
 }
+// ---------- labels: names or emoji ----------
+const EMOJI = ['😀','😎','🥳','🤠','👻','🐶','🐱','🦊','🐼','🐸','🐙','🦄','🐝','🦋','🐢','🐬','🌵','🌻','🍄','🌈','🔥','⭐','🌙','❄️','🍉','🍓','🍕','🍩','🍦','☕','⚽','🏀','🎸','🎧','🎲','🎈','🎁','🚀','🚲','⛵','🏝️','🗿','💎','🔑','💡','📷','🧩','🪁','🍀','🌊','🐳','🦁','🐯','🐨','🦉','🐧','🍋','🥑','🌶️','🎯'];
+const hashOf = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const emojiOf = p => p.emoji || EMOJI[hashOf(p.pub || p.id) % EMOJI.length];
+let labelMode = 'names';
+try { labelMode = localStorage.getItem('hiush.labels') === 'emoji' ? 'emoji' : 'names'; } catch (e) {}
+function showLabel(p) {
+  const emo = p.demo || labelMode === 'emoji';
+  p.el.name.textContent = emo ? emojiOf(p) : p.name;
+  p.el.name.classList.toggle('emo', emo);
+}
+
 function build(p) {
   paint(p.id === 'me' ? 'me' : 'h' + p.h, p.h, p.sat);
   const pid = p.me ? 'me' : 'h' + p.h;
@@ -148,16 +166,22 @@ function build(p) {
   const side = el('path', { class: 'side', d: PATH_CAP, fill: `hsl(${p.h} ${p.sat * .25}% 9%)`, transform: 'translate(0 6)' }, cap);
   el('path', { class: 'face-off', d: PATH_CAP, fill: `url(#off-${pid})` }, cap);
   const faceOn = el('path', { class: 'face-on', d: PATH_CAP, fill: `url(#on-${pid})` }, cap);
+  // the sticker: the name (or an emoji), slightly squashed toward the rim as if it follows the dome
+  const label = el('g', { class: 'label', transform: 'translate(0 -1) scale(1 .94)' }, cap);
+  const name = el('text', { class: 'name' }, label);
+  const pts = el('text', { class: 'pts', y: 18 }, label); // points while a game with them runs, filled in by js/game.js
+  // the plastic over it: dome shading, a soft highlight, the sheen and the rim
+  el('path', { class: 'dome', d: PATH_CAP, fill: 'url(#dome)' }, cap);
+  el('ellipse', { class: 'spec', cx: -S * .28, cy: -S * .42, rx: S * .34, ry: S * .17, fill: 'url(#spec)', transform: 'rotate(-18)' }, cap);
   el('path', { class: 'sheen', d: PATH_SHEEN, fill: 'url(#sheen)', transform: 'translate(0 -2)' }, cap);
   el('path', { d: PATH_CAP, fill: 'none', stroke: 'url(#rim)', 'stroke-width': 1.4 }, cap);
-  el('text', {}, cap).textContent = p.name;
-  const pts = el('text', { class: 'pts', y: 17 }, cap); // points while a game with them runs, filled in by js/game.js
   // shadow the socket's top edge throws onto a pressed-in button
   const ins = el('g', { class: 'ins', 'clip-path': 'url(#sockClip)' }, btn);
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .32, 'stroke-width': 14, transform: 'translate(0 6)' }, ins);
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .45, 'stroke-width': 5, transform: 'translate(0 2.5)' }, ins);
   p.g = g; p.glow = glow;
-  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn, pts };
+  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn, pts, name };
+  showLabel(p);
   p.v = { x: 0, y: 0, ty: -4, s: 1, on: 0, glow: 0 };
   p.anim = {};
   setOn(p, p.on, true);
@@ -460,6 +484,42 @@ svg.addEventListener('wheel', e => {
 
 // ---------- header buttons ----------
 $('center').onclick = centreView;
+// ---------- names or emoji, and a demo of many buttons ----------
+$('labels').textContent = labelMode === 'emoji' ? 'Names' : 'Emoji';
+$('labels').onclick = () => {
+  labelMode = labelMode === 'emoji' ? 'names' : 'emoji';
+  try { localStorage.setItem('hiush.labels', labelMode); } catch (e) {}
+  $('labels').textContent = labelMode === 'emoji' ? 'Names' : 'Emoji';
+  people.forEach(showLabel);
+};
+// Demo (Ofir, 2026-12-23): fill the empty places for a moment with buttons showing random emoji,
+// some on and some off, to see the look. They go away after 15 seconds or on End demo, and are never saved.
+let demo = null, demoTimer = 0;
+function startDemo() {
+  const free = SLOTS.filter(([r, c]) => !at.has(key(r, c))).slice(0, 36);
+  demo = free.map(([r, c], i) => {
+    const p = { id: 'demo' + i, name: '', emoji: EMOJI[Math.floor(Math.random() * EMOJI.length)], h: Math.floor(Math.random() * 360), sat: 90, demo: true, on: Math.random() < 0.4 };
+    people.push(p); byId.set(p.id, p); place(p, r, c); build(p);
+    return p;
+  });
+  $('demo').textContent = 'End demo';
+  $('count').textContent = people.filter(q => q.on).length + ' on';
+  demoTimer = setTimeout(endDemo, 15000);
+}
+function endDemo() {
+  clearTimeout(demoTimer);
+  for (const p of demo || []) {
+    p.g.remove(); p.glow.remove(); moving.delete(p);
+    if (at.get(key(p.r, p.c)) === p) at.delete(key(p.r, p.c));
+    people.splice(people.indexOf(p), 1); byId.delete(p.id);
+  }
+  demo = null;
+  $('demo').textContent = 'Demo';
+  $('count').textContent = people.filter(q => q.on).length + ' on';
+  save(); onPeople();
+}
+$('demo').onclick = () => { demo ? endDemo() : startDemo(); };
+
 $('clear').onclick = () => { people.forEach(p => { if (p.on && !p.pub) setOn(p, false, true); }); save(); }; // a game hexagon goes off only when they reply
 let resetArmed = 0;
 $('reset').onclick = e => {

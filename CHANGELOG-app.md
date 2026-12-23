@@ -2,6 +2,14 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.8
+Bubble-wrap buttons, emoji and a demo.
+
+- **Domed tops:** each button's top now reads as a low dome, like a bubble in bubble wrap: lighter where it bulges up, darker toward the rim, with a soft highlight near the top left.
+- **The name is a sticker:** the name sits under the plastic, so the dome's shading, highlight and sheen fall over it. It is printed with a light-to-dark ink and a faint outline, and squashed a little toward the rim as if it follows the curve.
+- **Emoji:** the Emoji button shows an emoji on every hexagon instead of the name (each person always gets the same one); press Names to go back. The choice is kept in this browser.
+- **Demo:** the Demo button fills the empty places with buttons showing random emoji, some on and some off, so you can see the look. You can tap them. They go away after 15 seconds or when you press End demo, and are never saved.
+
 ## v0.0.7
 A clean grid, and Bitcoin blocks that load.
 
