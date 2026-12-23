@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="css/hex.css">
 <script>
   // Version: PAGE_VERSION is the only place it is written.
-  window.PAGE_VERSION = 'v0.0.5';
+  window.PAGE_VERSION = 'v0.0.6';
   document.title = 'hiu.sh (' + window.PAGE_VERSION + ')';
 </script>
 </head>
@@ -52,7 +52,7 @@
     <g id="drag"></g>
   </g>
 </svg>
-<p id="hint">Tap to switch on or off · Hold to move · Pinch or scroll to zoom</p>
+<p id="hint">Tap a person to send a HiU · Hold to move · Pinch or scroll to zoom</p>
 <div id="sheet" class="sheet" hidden>
   <section role="dialog" aria-modal="true" aria-labelledby="k-title">
     <button id="k-close" class="x" type="button" aria-label="Close">×</button>
@@ -156,6 +156,8 @@
 </script>
 <script type="module" src="js/key.js"></script>
 <script type="module" src="js/game.js"></script>
+<script type="module" src="js/pop.js"></script>
 <div id="toast" role="status" aria-live="polite"></div>
+<button id="popMode" type="button" hidden>Zoom: close</button>
 </body>
 </html>

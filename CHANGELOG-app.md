@@ -2,6 +2,17 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.6
+Pop-ups zoom into the grid.
+
+- **A pop-up is a hexagon:** Back up, Add and Play no longer slide up from the bottom. The grid zooms into one hexagon until it almost fills the screen, and the panel's buttons sit on that hexagon. Closing it zooms back out to where you were.
+- **Which hexagon:** Back up and Add zoom into you. Play zooms into the person you're playing with.
+- **Two zoom levels to try:** the button at the top switches between them, and the choice is kept in this browser.
+  - **Close:** the hexagon fills about 90% of the screen width, and the edges of the hexagons on its left and right still show.
+  - **Loose:** the grid zooms in less; the hexagon grows to fill the width and pushes the hexagons on its left and right off the screen, so only the ones at its top left, top right, bottom left and bottom right show.
+- The panel's content scrolls inside the middle of the hexagon, and the QR code is drawn smaller to fit.
+- The hint at the bottom now says that a tap on a person sends a HiU.
+
 ## v0.0.5
 The hexagon is the move.
 

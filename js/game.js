@@ -247,7 +247,12 @@ function paint() {
   $('tips').textContent = (tips.sol ? 'Solana ' + tips.sol.slot : 'Solana …') + ' · ' + (tips.eth ? 'Ethereum ' + tips.eth.n : 'Ethereum …') + ' · ' + (tips.btc ? 'Bitcoin ' + tips.btc.h : 'Bitcoin …') +
     ' · relays ' + relayCount[0] + ' of ' + relayCount[1] + (dropped ? ' · ' + dropped + ' stale thrown away' : '');
 }
-$('play').onclick = () => { unseen = 0; $('gameSheet').hidden = false; startPolling(); paint(); };
+$('play').onclick = () => {
+  unseen = 0;
+  const g = games[current];
+  $('gameSheet').dataset.pub = g && g.members.length === 2 ? g.members.find(x => x !== me.pub) : ''; // the pop-up zooms into them
+  $('gameSheet').hidden = false; startPolling(); paint();
+};
 $('g-close').onclick = () => { $('gameSheet').hidden = true; paint(); };
 $('gameSheet').onclick = e => { if (e.target === $('gameSheet')) { $('gameSheet').hidden = true; paint(); } };
 $('gameList').onclick = e => { const b = e.target.closest('.game'); if (b) { current = b.dataset.id; paint(); } };

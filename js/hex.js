@@ -238,6 +238,8 @@ people.forEach(build);
 window.HIUSH_GRID = {
   people,
   setOn(p, on, quiet) { setOn(p, on, quiet); },
+  popOpen, popClose, popRect,
+  me: () => people.find(q => q.me),
   setLabel(p, text) { if (p.el && p.el.pts.textContent !== text) p.el.pts.textContent = text; },
   onTap: null, // js/game.js sets this: a tap on a real person's hexagon is a move in the game with them
   addPerson(pub, name) {
@@ -254,6 +256,64 @@ window.HIUSH_GRID = {
   },
 };
 function onPeople() { document.dispatchEvent(new Event('hiush:people')); }
+
+// ---------- pop-ups: the grid zooms into one hexagon ----------
+// Ofir's two zoom levels, to play with:
+//   close: the hexagon's socket fills about 90% of the screen width, and the edges of the hexagons
+//          on its left and right still show.
+//   loose: the grid zooms in less; the hexagon grows to fill the width and pushes the hexagons on its
+//          left and right off the screen, so only the ones above and below (top left, top right,
+//          bottom left, bottom right) show around it.
+// The pop-up's own buttons are drawn on that hexagon by js/pop.js.
+const POP = { close: { cell: 0.9, panel: 0.9 }, loose: { cell: 0.58, panel: 0.96 } };
+let popSaved = null, popHome = null, popRow = [], camRaf = 0;
+function popRect(p, mode) {
+  const z = POP[mode] || POP.close, across = SQ3 * R_SOCK;           // socket width, flat side to flat side
+  let cellW = innerWidth * z.cell, panelW = innerWidth * z.panel;
+  const fit = (innerHeight * 0.86) * SQ3 / 2;                          // keep the hexagon's height on screen
+  if (panelW > fit) { cellW *= fit / panelW; panelW = fit; }
+  return { nk: cellW / across, w: panelW, h: panelW * 2 / SQ3, cx: innerWidth / 2, cy: innerHeight / 2 + 10 };
+}
+function camTo(goal, rowGoal, ms, done) {
+  cancelAnimationFrame(camRaf);
+  const from = { tx, ty, k }, t0 = performance.now();
+  const rows = popRow.map(o => ({ o, from: o.cur, to: rowGoal(o) }));
+  const step = now => {
+    const t = REDUCED ? 1 : Math.min(1, (now - t0) / ms), e = EASE.out(t);
+    tx = from.tx + (goal.tx - from.tx) * e; ty = from.ty + (goal.ty - from.ty) * e;
+    k = Math.exp(Math.log(from.k) + (Math.log(goal.k) - Math.log(from.k)) * e); // zoom at an even pace
+    apply();
+    for (const r of rows) { r.o.cur = r.from + (r.to - r.from) * e; r.o.set(r.o.cur); }
+    if (t < 1) camRaf = requestAnimationFrame(step); else { camRaf = 0; done && done(); }
+  };
+  camRaf = requestAnimationFrame(step);
+}
+function popOpen(p, mode, done) {
+  if (!popSaved) popSaved = camRaf && popHome ? popHome : { tx, ty, k }; // opening while the last one still closes
+  const r = popRect(p, mode), [x, y] = centre(p.r, p.c);
+  // hexagons and empty sockets in the same row, which the loose level pushes out
+  if (!popRow.length) {
+    for (const q of people) if (q !== p && q.r === p.r) {
+      const bx = centre(q.r, q.c)[0], dir = Math.sign(q.c - p.c);
+      popRow.push({ dir, cur: 0, set: d => { q.v.x = bx + d; draw(q); } });
+    }
+    for (const [kk, g] of sockEls) {
+      const [sr, sc] = kk.split(',').map(Number);
+      if (sr !== p.r || sc === p.c) continue;
+      const [sx, sy] = centre(sr, sc), dir = Math.sign(sc - p.c);
+      popRow.push({ dir, cur: 0, set: d => g.setAttribute('transform', `translate(${(sx + d).toFixed(1)} ${sy})`) });
+    }
+  }
+  const push = mode === 'loose' ? innerWidth / r.nk : 0;
+  camTo({ tx: r.cx - x * r.nk, ty: r.cy - y * r.nk, k: r.nk }, o => o.dir * push, 380, done);
+  return r;
+}
+function popClose() {
+  if (!popSaved) return;
+  const goal = popHome = popSaved; popSaved = null;
+  camTo(goal, () => 0, 320, () => { popRow = []; popHome = null; });
+}
+
 
 // ---------- view: pan and zoom ----------
 let tx = 0, ty = 0, k = 1;

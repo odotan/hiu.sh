@@ -71,3 +71,16 @@ button.main{background:#ffd27a;color:#1b1424;border-color:#ffd27a}
 .btnlike{display:inline-flex;align-items:center;justify-content:center;flex:1 1 auto;font-size:14px;font-weight:600;color:var(--ink);background:#ffffff14;border:1px solid #ffffff22;border-radius:10px;min-height:40px;padding:0 12px;cursor:pointer}
 #toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:min(90vw,420px);background:#262233;color:var(--ink);border:1px solid #ffffff22;border-radius:12px;padding:10px 14px;font-size:14px;text-align:center;z-index:30;pointer-events:none;display:none}
 #toast.show{display:block}
+/* pop-ups as a zoom into one hexagon (js/pop.js) */
+.sheet.hexpop{background:transparent;display:block}
+.sheet.hexpop[hidden]{display:none}
+.sheet.hexpop section,#sheet.hexpop section{position:fixed;max-height:none;border:0;border-radius:0;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:radial-gradient(120% 90% at 50% 30%,hsl(var(--h) var(--s) 24%),hsl(var(--h) var(--s) 13%));padding:0;overflow:hidden;visibility:hidden}
+.sheet.hexpop .hexbody{position:absolute;top:21%;bottom:19%;left:11%;right:11%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
+.sheet.hexpop .hexbody::-webkit-scrollbar{display:none}
+.sheet.hexpop .qr{width:min(150px,38vw)}
+.sheet.hexpop.shown section,#sheet.hexpop.shown section{visibility:visible}
+.sheet.hexpop .x{top:9%;left:50%;right:auto;transform:translateX(-50%)}
+.sheet.hexpop h2{margin:0 0 8px;text-align:center;font-size:20px}
+.sheet.hexpop h2 + p{text-align:center}
+#popMode{position:fixed;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:6;min-height:36px;font-size:14px}
+#popMode[hidden]{display:none}
