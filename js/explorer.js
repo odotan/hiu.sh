@@ -25,13 +25,14 @@ function onEvent(ev) {
   if (ev.kind !== N.PRESS_KIND || !N.verify(ev)) return;
   let r; try { r = JSON.parse(ev.content); } catch (e) { return; }
   const c = W.check(r), id = c.id || r.id;
-  if (!id || presses.has(id)) return;
+  if (!id) return;
+  if (presses.has(id)) { if (presses.get(id).ev !== ev.id) dupes++; return; }
   if (!c.ok) bad++;
-  presses.set(id, { id, r, at: ev.created_at, ok: c.ok, reason: c.reason, fresh: !firstPaint });
+  presses.set(id, { id, r, at: ev.created_at, ok: c.ok, reason: c.reason, fresh: !firstPaint, ev: ev.id });
   schedule();
 }
 let timer = 0;
-const schedule = () => { if (!timer) timer = setTimeout(() => { timer = 0; render(); }, 150); };
+const schedule = () => { if (!timer) timer = setTimeout(() => { timer = 0; render(); if (!$('verdict').hidden) verifyAll(); }, 150); };
 
 function render() {
   const min = tip ? tip - WINDOW_BLOCKS + 1 : 0;
@@ -86,6 +87,32 @@ function show(id) {
   $('close').onclick = () => { d.classList.remove('show'); document.querySelectorAll('.press.hl').forEach(e => e.classList.remove('hl')); };
   d.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); const q = presses.get(a.dataset.go); if (q && q.el) q.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); show(a.dataset.go); });
 }
+
+// ---------- Verify all network points (v0.0.27) ----------
+// What can be checked about every press heard: its "hiu" proof of work, that no ID appears twice,
+// that each link points to a press heard here, and that a press's Solana block isn't older than the
+// press it says it heard before it. The points themselves stay private to the players: checking
+// them network-wide needs the zero-knowledge proofs planned for stage 2.
+let dupes = 0;
+function verifyAll() {
+  const all = [...presses.values()], ok = all.filter(p => p.ok);
+  let unresolved = 0, order = 0;
+  for (const p of ok) {
+    if (!p.r.prev) continue;
+    const q = presses.get(p.r.prev);
+    if (!q) { unresolved++; continue; }
+    if (p.r.sol && q.r.sol && q.r.sol.slot > p.r.sol.slot) order++;
+  }
+  const bads = all.length - ok.length, v = $('verdict');
+  v.hidden = false;
+  v.innerHTML = `<p>${ok.length ? `<b>${ok.length} of ${all.length} presses passed.</b>` : 'No presses to check yet.'} Each passing one has valid "hiu" proof of work.` +
+    (bads ? ` <span class="no">${bads} failed the check.</span>` : '') + (dupes ? ` <span class="no">${dupes} IDs appeared twice.</span>` : ' No ID appears twice.') + '</p>' +
+    `<p>${order ? `<span class="no">${order} press${order === 1 ? '' : 'es'} cite a Solana block older than the press they heard.</span>` : 'Every link is in time order.'}` +
+    (unresolved ? ` ${unresolved} link${unresolved === 1 ? '' : 's'} point to presses not heard here, usually older than this page's window.` : '') + '</p>' +
+    '<p>Not checked yet: the points themselves, which stay private and need the zero-knowledge proofs, that the block hashes are the real ones on each chain, and the Solana checkpoints every 1,000 Solana blocks and OpenTimestamps stamps, which come in a later version.</p>';
+}
+$('verifyAll').onclick = e => { e.preventDefault(); verifyAll(); };
+if (location.hash === '#verify') setTimeout(verifyAll, 4000);
 
 const relays = N.pool(onEvent, (n, all) => { relayCount = [n, all]; render(); }, null);
 relays.subscribe(() => [{ kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - WINDOW_S - 3600, limit: 5000 }]);

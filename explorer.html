@@ -39,12 +39,17 @@
   #detail .row{margin:3px 0}
   #detail button{float:right;font:inherit;font-weight:600;color:var(--ink);background:#ffffff14;border:1px solid #ffffff22;border-radius:10px;min-height:32px;padding:0 10px}
   .empty{color:var(--dim);margin:30px 0;text-align:center}
+  #verdict{margin-top:8px;font-size:13px;padding:8px 10px;border-radius:10px;background:#ffffff10}
+  #verdict b{color:var(--ok)}
+  #verdict .no{color:var(--bad)}
+  #verdict p{margin:4px 0}
 </style>
 </head>
 <body>
 <header>
-  <div class="top"><h1>hiu.sh explorer</h1><a class="btn" href="./">Back to the app</a></div>
+  <div class="top"><h1>hiu.sh explorer</h1><a class="btn" href="#verify" id="verifyAll">Verify all</a><a class="btn" href="./">Back to the app</a></div>
   <div id="status">Connecting to the relays…</div>
+  <div id="verdict" hidden></div>
 </header>
 <main id="list"><p class="empty">Listening for presses from the last 150 Bitcoin blocks…</p></main>
 <div id="detail" role="dialog" aria-live="polite"></div>

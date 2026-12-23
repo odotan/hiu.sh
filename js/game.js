@@ -177,6 +177,7 @@ const saveLevels = () => { try { localStorage.setItem('hiush.levels', JSON.strin
 function hearId(id, at) { if (id && at >= lastHeardAt) { lastHeard = id; lastHeardAt = at; } }
 function heard(ev) { // a public press record from anyone, used as "the last press heard"
   if (ev.kind !== N.PRESS_KIND || !N.verify(ev)) return;
+  if (lookFor.has(ev.id)) foundOnRelays.add(ev.id);
   let r; try { r = JSON.parse(ev.content); } catch (e) { return; }
   const c = W.check(r); if (c.ok) hearId(c.id, ev.created_at);
 }
@@ -206,8 +207,10 @@ async function sendHiu(g, onProgress) {
   lastCredit = credit;
   g.turn = turn; g.holder = me.pub; g.anchor = s; g.lastId = rec.id;
   hearId(rec.id, Math.floor(Date.now() / 1000));
-  relays.publish(N.pressEvent(rec, Math.floor(Date.now() / 1000) + EXPIRY_S)); // the public record, for the explorer
-  const data = { app: 'hiu.sh', v: 2, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit, rec, open: { salt, ans }, lvlReq: myLevel };
+  const pub = N.pressEvent(rec, Math.floor(Date.now() / 1000) + EXPIRY_S);
+  relays.publish(pub); // the public record, for the explorer
+  addMove(g, { from: me.pub, rec, open: { salt, ans }, turn, stamp: s, ev: pub.id });
+  const data = { app: 'hiu.sh', v: 2, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit, rec, open: { salt, ans }, lvlReq: myLevel, ev: pub.id };
   const exp = Math.floor(Date.now() / 1000) + EXPIRY_S;
   const track = { to, took: new Set(), refused: new Map(), t0: Date.now(), credit };
   g.last = []; // kept so the move can be sent again until the other side answers (see resendMoves)
@@ -293,7 +296,7 @@ function resendMoves() {
   for (const g of Object.values(games)) if (g.holder === me.pub && !ended(g) && Array.isArray(g.last)) g.last.forEach(w => relays.publish(w));
 }
 // Reset (bottom bar) clears who is waiting in every game, so no game can stay stuck; scores stay.
-window.HIUSH_RESET_GAMES = () => { for (const g of Object.values(games)) { g.holder = null; g.anchor = null; g.last = null; } flash.clear(); saveGames(); paint(); };
+window.HIUSH_RESET_GAMES = () => { for (const g of Object.values(games)) { g.holder = null; g.anchor = null; g.last = null; if (g.moves) g.moves.push({ reset: true }); } flash.clear(); saveGames(); paint(); };
 let hiddenAt = 0;
 function wakeUp() { // the phone came back: reconnect to the relays (asks them again for missed moves) and resend
   if (!relays) return;
@@ -348,6 +351,7 @@ function receive(w) {
   const slower = !(g.anchor && g.anchor.sol && d.stamp.sol) || d.stamp.sol.slot > g.anchor.sol.slot;
   if (g.holder && g.holder !== m.from && g.anchor) { const pts = worked && slower ? points(g.anchor, d.stamp) : 0; g.scores[g.holder] = (g.scores[g.holder] || 0) + pts; if (g.holder === me.pub) mine = pts; }
   g.holder = m.from; g.anchor = d.stamp; g.turn = Math.max(g.turn + 1, d.turn | 0); g.last = null; g.lastId = d.rec ? d.rec.id : '';
+  addMove(g, { from: m.from, rec: d.rec || null, open: d.open || null, turn: d.turn | 0, stamp: d.stamp, ev: typeof d.ev === 'string' ? d.ev : '' });
   if (!current) current = g.id;
   unseen++;
   saveGames(); paint();
@@ -522,7 +526,8 @@ function start() {
   me = window.HIUSH_KEY;
   relays = N.pool(ev => ev.kind === N.PRESS_KIND ? heard(ev) : receive(ev), (n, all) => { relayCount = [n, all]; paint(); }, me.priv, onOk);
   relays.subscribe(() => [{ kinds: [1059], '#p': [me.pub], since: Math.max(SINCE - 120, Math.floor(Date.now() / 1000) - 2 * 86400) },
-    { kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 3600, limit: 20 }]); // presses heard on the network
+    { kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 3600, limit: 20 }, // presses heard on the network
+    ...(lookFor.size ? [{ ids: [...lookFor] }] : [])]); // public records being looked up by Verify my points
   setupWork();
   startPolling();
   paint();
@@ -532,6 +537,66 @@ function start() {
   setInterval(() => { const n = Date.now(); if (n - lastBeat > 15000 && !document.hidden) wakeUp(); lastBeat = n; }, 2000);
   setInterval(() => { if (me) syncHexes(); }, 200); // the counter on your hexagon moves with each Solana slot
 }
+// ---------- Verify my points (v0.0.27) ----------
+// Every press you send or receive is kept in its game's history (from v0.0.27 on), so this phone can
+// check, press by press: the "hiu" proof of work, that the sealed details match the public record's
+// hash and block stamps, that each press answers the one before it, the Solana wait, that no press
+// counts twice, and that the points match the block gaps. It also looks up each press's public
+// record on the relays. Points from before the history started can't be checked.
+const lookFor = new Set(), foundOnRelays = new Set();
+function addMove(g, mv) { (g.moves || (g.moves = [])).push(mv); if (g.moves.length > 400) g.moves.splice(0, g.moves.length - 400); }
+function verifyMine() {
+  const out = { presses: 0, okWork: 0, issues: [], mine: 0, checked: 0, ids: [] }, seenIds = new Set();
+  for (const g of Object.values(games)) {
+    out.mine += g.scores[me.pub] || 0;
+    const mv = g.moves || []; let prev = null, claimed = 0;
+    for (const m of mv) {
+      if (m.reset) { prev = null; continue; }
+      out.presses++;
+      const who = m.from === me.pub ? 'your press' : 'a press from ' + nameOf(m.from);
+      let ok = false;
+      if (!m.rec) out.issues.push(who + ' came from an older version without proof of work, so it earned nothing');
+      else {
+        const c = W.check(m.rec), o = m.open || {};
+        const opened = W.commit(JSON.stringify({ salt: o.salt, group: g.id, turn: m.turn, ans: o.ans || '' })) === m.rec.c;
+        if (!c.ok) out.issues.push(who + ': ' + c.reason);
+        else if (!opened) out.issues.push(who + ': its sealed details don\u2019t match its public record');
+        else if (seenIds.has(c.id)) out.issues.push(who + ' was counted twice');
+        else { ok = true; out.okWork++; seenIds.add(c.id); if (m.ev) out.ids.push(m.ev); }
+        if (ok && prev && prev.rec && (o.ans || '') !== prev.rec.id) out.issues.push(who + ' doesn\u2019t answer the press before it');
+      }
+      if (prev && prev.from !== m.from) {
+        const slower = !(prev.stamp && prev.stamp.sol && m.stamp && m.stamp.sol) || m.stamp.sol.slot > prev.stamp.sol.slot;
+        const gone = prev.stamp && m.stamp && prev.stamp.btc && m.stamp.btc && m.stamp.btc.h - prev.stamp.btc.h >= END_BLOCKS;
+        const pts = ok && slower && !gone ? points(prev.stamp, m.stamp) : 0;
+        if (ok && !slower) out.issues.push(who + ' didn\u2019t wait for a new Solana block, so it earned nothing');
+        if (prev.from === me.pub) claimed += pts;
+      }
+      prev = m;
+    }
+    out.checked += claimed;
+  }
+  return out;
+}
+async function runVerify() {
+  const box = $('verifyOut'); box.textContent = 'Checking\u2026';
+  const r = verifyMine();
+  for (const id of r.ids) lookFor.add(id);
+  relays.subscribe(relays.filterFn); // ask the relays for those public records
+  await new Promise(res => setTimeout(res, 4000));
+  const found = r.ids.filter(id => foundOnRelays.has(id)).length;
+  const old = Math.max(0, r.mine - r.checked), lines = [];
+  lines.push(`<p><b>Your points: ${r.mine}.</b> ${r.checked} of them checked against the blocks of ${r.presses} press${r.presses === 1 ? '' : 'es'}.` + (old ? ` ${old} came from before this phone kept a history (v0.0.27), so they can\u2019t be checked.` : '') + '</p>');
+  lines.push(`<p>${r.okWork} press${r.okWork === 1 ? '' : 'es'} with valid "hiu" proof of work, sealed details matching their public records, and no press counted twice. ${found} of ${r.ids.length} public records found on the relays right now (they leave after about 30 hours).</p>`);
+  if (r.issues.length) lines.push('<p>Found:</p><ul>' + r.issues.slice(0, 8).map(x => '<li>' + x + '</li>').join('') + '</ul>');
+  else if (r.presses) lines.push('<p>Nothing wrong found.</p>');
+  lines.push('<p class="small">Not checked yet: that the block hashes are the real ones on each chain, the Solana checkpoints every 1,000 Solana blocks, and OpenTimestamps stamps. Those come in a later version.</p>');
+  box.innerHTML = lines.join('');
+}
+$('verifyBtn').onclick = () => { $('verifyOut').textContent = ''; $('verifySheet').hidden = false; runVerify(); };
+$('v-close').onclick = () => { $('verifySheet').hidden = true; };
+$('verifyAgain').onclick = runVerify;
+
 // The "Work" button in the bottom bar: your required level for presses from people you don't play
 // with yet. Each step doubles the work; the label shows how long it takes on this phone.
 function setupWork() {

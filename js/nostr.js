@@ -160,7 +160,7 @@ export function pool(onEvent, onStatus, priv, onOk) {
   }
   RELAYS.forEach(open);
   return {
-    subscribe(f) { filter = f; for (const c of conns.values()) if (c.ws.readyState === 1) c.ws.send(req()); },
+    subscribe(f) { filter = f; this.filterFn = f; for (const c of conns.values()) if (c.ws.readyState === 1) c.ws.send(req()); },
     publish(ev) {
       const msg = JSON.stringify(['EVENT', ev]);
       for (const c of conns.values()) {

@@ -2,6 +2,11 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.27
+- **Verify my points:** a new Verify button opens a hexagon that checks your points press by press. From now on each game keeps a history of every press sent and received. For each press, it checks the "hiu" proof of work, that the sealed details match the public record's hash and block stamps, that it answers the press before it, the wait for a new Solana block, and that no press counts twice. It also works out from the block gaps how many points each reply should have given you, and looks up each press's public record on the relays. Points from before this version can't be checked, and it says how many those are.
+- **Verify all network points:** a button in the same hexagon, and a Verify all button on the explorer page, check every press heard over the last 150 Bitcoin blocks: valid "hiu" proof of work, no ID twice, links pointing to presses heard here, and links in time order by their Solana blocks.
+- Both say plainly what isn't checked yet: that the block hashes are the real ones on each chain, the Solana checkpoints every 1,000 Solana blocks and the OpenTimestamps stamps, which come later, and, network-wide, the points themselves, which stay private until the zero-knowledge proofs.
+
 ## v0.0.26
 - **Proof of work on every press:** before a press goes out, the phone does a fixed amount of work: it searches for a hash of the press that starts with "hiu". That's the same for every phone, about a second on a current one, longer on older phones and shorter on newer ones. The button fills a sixth at a time while it works, like the six petals in the ANY.network doc. The other phone checks the work with a single hash and ignores presses that fail.
 - **Your required level:** a new Work button in the bottom bar sets how much work you ask of people you don't play with yet. Each tap doubles it, up to 32 times, then starts over; the button shows how long that takes on your phone. Your level travels with your presses, so the people you play with do the right amount for you.
