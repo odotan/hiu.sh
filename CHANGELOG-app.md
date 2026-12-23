@@ -2,6 +2,17 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.10
+The counter on your hexagon counts block by block.
+
+- **Ticks from 0:** after you tap, the number on the hexagon starts at +0 and goes up by one for every Solana slot. Once an Ethereum block comes, it goes up by one for every Ethereum block; once a Bitcoin block comes, by one for every Bitcoin block, up to 150.
+- **Smooth between reads:** Solana and Ethereum keep a steady pace (a Solana slot every 400 ms, an Ethereum block every 12 seconds), so the counter is moved on by time between reads and put right when the real blocks are read. It never runs backwards. Bitcoin blocks come about every 10 minutes at random, so the app keeps listening for them and counts only real ones.
+- **Fresh Ethereum block on every press:** each HiU cites the latest Ethereum block, so the app now reads it (and the latest Solana slot) again at the moment you tap, before sending.
+- **Solana pace corrected:** the points rule had Solana at 5 slots a second; Solana makes about 2.5 (one every 400 ms), so the Solana part of the points now uses 2.5. Both phones need this version for their counts to agree.
+
+## v0.0.9
+- **Shorter note when you send:** it now says just "Sent to Dana." without the number of relays. The note still says when no relay took a HiU, or when none has taken it after a few seconds.
+
 ## v0.0.8
 Bubble-wrap buttons, emoji and a demo.
 

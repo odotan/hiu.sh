@@ -10,7 +10,8 @@
 
    Every phone works the points out for itself from the block stamps, the same way:
      - still on the same Ethereum block: Solana slots between the two stamps, at most 60
-     - Ethereum moved: Solana part = 5 a second from the send until that Ethereum block ended
+     - Ethereum moved: Solana part = 2.5 a second (one slot every 400 ms) from the send until that
+       Ethereum block ended
        (Ethereum blocks come every 12 seconds), at most 60, plus Ethereum blocks since the stamp
      - Bitcoin moved: Ethereum blocks until the first new Bitcoin block (from its time),
        plus one for each Bitcoin block since the stamp, at most 150
@@ -29,11 +30,11 @@ const $ = id => document.getElementById(id);
 const GAMES_KEY = 'hiush.games.v1', SEEN_KEY = 'hiush.seen.v1';
 let SINCE = 0; try { SINCE = +localStorage.getItem('hiush.since') || 0; } catch (e) {} // HiUs from before the v0.0.7 fresh start are ignored
 const EXPIRY_S = 30 * 3600;          // every HiU leaves the relays after 30 hours at most
-const END_BLOCKS = 150, SOL_PER_S = 5, SOL_CAP = 60, ETH_S = 12, SLACK = 1;
+const END_BLOCKS = 150, SOL_PER_S = 2.5, SOL_CAP = 60, ETH_S = 12, SLACK = 1, SLOT_MS = 400;
 const grid = window.HIUSH_GRID;
 
 // ---------- block stamps ----------
-const tips = { sol: null, eth: null, btc: null };
+const tips = { sol: null, eth: null, btc: null }, tipAt = { sol: 0, eth: 0, btc: 0 };
 async function post(url, method, params) {
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) });
   const j = await r.json(); if (j.error) throw new Error(j.error.message); return j.result;
@@ -77,7 +78,7 @@ async function btcTime(h) {
 let polling = 0;
 async function poll(name, fn) {
   try {
-    const v = await fn(); const old = tips[name]; tips[name] = v;
+    const v = await fn(); const old = tips[name]; tips[name] = v; tipAt[name] = Date.now();
     if (name === 'eth' && !old) waiting.splice(0).forEach(receive);
     if (!old || JSON.stringify(old) !== JSON.stringify(v)) paint();
   }
@@ -88,6 +89,23 @@ function startPolling() {
   // until a chain's first block has loaded, ask again every 3 seconds
   const loop = (name, fn, ms) => { const go = async () => { if (!document.hidden) await poll(name, fn); setTimeout(go, tips[name] ? ms : 3000); }; go(); };
   loop('sol', getSol, 2000); loop('eth', getEth, 4000); loop('btc', getBtc, 30000);
+}
+// For the counter on your hexagon between block reads (Ofir, 2026-12-23): Solana and Ethereum keep a
+// steady pace, so they are counted by time (a slot every 400 ms, a block every 12 s) and put right
+// whenever the real blocks are read. Bitcoin is only counted when a real block is seen.
+function liveStamp() {
+  const s = stamp(); if (!s) return null;
+  const ms = Date.now(), now = Math.floor(ms / 1000);
+  const sol = { ...s.sol, slot: s.sol.slot + Math.max(0, Math.floor((ms - tipAt.sol) / SLOT_MS)) };
+  const ahead = Math.max(0, Math.floor((now - s.eth.ts) / ETH_S));
+  const eth = ahead ? { ...s.eth, n: s.eth.n + ahead, ts: s.eth.ts + ahead * ETH_S } : s.eth;
+  return { sol, eth, btc: s.btc, at: now };
+}
+const shown = new Map(); // game -> highest count shown for the current send, so it never runs backwards
+function liveCount(g) {
+  const s = liveStamp(); if (!s || !g.anchor) return 0;
+  const k = g.id + ':' + g.anchor.at + ':' + g.turn, v = Math.max(points(g.anchor, s), (shown.get(k) || 0));
+  shown.set(k, v); return v;
 }
 const stamp = () => (tips.sol && tips.eth && tips.btc) ? { sol: tips.sol, eth: tips.eth, btc: tips.btc, at: Math.floor(Date.now() / 1000) } : null;
 
@@ -145,7 +163,7 @@ function onOk(id, url, ok, msg) {
 function showSent(t) {
   const who = t.to.map(nameOf).join(', ');
   const n = new Set([...t.took].map(u => u)).size;
-  toast(n ? 'Sent to ' + who + '. ' + n + ' of ' + N.RELAYS.length + ' relays took it.'
+  toast(n ? 'Sent to ' + who + '.'
     : t.refused.size ? 'No relay took it: ' + [...t.refused.values()][0].slice(0, 80) : 'Sending to ' + who + '…');
 }
 let toastTimer = 0;
@@ -160,26 +178,32 @@ const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (
 // Tap a person's hexagon to send them a HiU: it sinks in, lights up and your points start counting
 // on it. You can't press it again or switch it off. When they press theirs back, yours pops out and
 // goes dark, and the points it counted are added to your score.
-function tapPerson(p) {
+let sending = null; // the person a HiU is being sent to, while the fresh blocks load
+async function tapPerson(p) {
   if (!me || !relays) return;
   const g = gameFor([me.pub, p.pub]);
   if (g.holder === me.pub && !ended(g)) { buzz(6); toast('Waiting for ' + p.name + ' to press back.'); return; }
+  if (sending) return;
+  sending = p.pub; grid.setOn(p, true, true); buzz(12);
+  // every HiU cites the latest Ethereum block, so read it (and Solana) fresh before sending
+  const fresh = (name, fn) => Promise.race([poll(name, fn), new Promise(r => setTimeout(r, 2500))]);
+  await Promise.all([fresh('eth', getEth), fresh('sol', getSol)]);
+  sending = null;
   const err = sendHiu(g);
-  if (err) { buzz(6); toast(err); return; }
+  if (err) { grid.setOn(p, false, true); buzz(6); toast(err); return; }
   current = g.id;
-  grid.setOn(p, true);
   toast('Sending to ' + p.name + '…');
   setTimeout(() => { if (lastSend && !lastSend.took.size && Date.now() - lastSend.t0 > 7000) toast('No relay has taken it yet. Check the connection; relays ' + relayCount[0] + ' of ' + relayCount[1] + ' connected.', 6000); }, 8000);
 }
 grid.onTap = tapPerson;
 function syncHexes() {
   for (const p of grid.people) {
-    if (!p.pub) continue;
+    if (!p.pub || p.pub === sending) continue;
     const g = games[groupId([me.pub, p.pub])];
     const on = !!(g && g.holder === me.pub && !ended(g));
     if (p.on !== on) grid.setOn(p, on, true);
     const mine = g ? g.scores[me.pub] || 0 : 0;
-    const live = on && g.anchor && stamp() ? points(g.anchor, stamp()) : null;
+    const live = on && g.anchor && stamp() ? liveCount(g) : null;
     grid.setLabel(p, live !== null ? '+' + live : on ? '+0' : mine ? mine + ' pts' : '');
   }
 }
@@ -382,6 +406,7 @@ function start() {
   startPolling();
   paint();
   setInterval(paint, 1000);
+  setInterval(() => { if (me) syncHexes(); }, 200); // the counter on your hexagon moves with each Solana slot
 }
 document.addEventListener('hiush:people', paint);
 if (window.HIUSH_KEY) start(); else document.addEventListener('hiush:key', start, { once: true });
