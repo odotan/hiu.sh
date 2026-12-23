@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.20
+- **A clock while Ethereum blocks count:** once the counter is counting Ethereum blocks, your hexagon fills like an app downloading on iOS: a soft slice grows from the centre, clockwise from the top, and goes all the way round in 12 seconds (one sixth of the hexagon every 2 seconds), timed from the latest Ethereum block. With the next block it starts again. It stays inside the button, under the name and the number. There's no clock during the fast Solana part.
+
 ## v0.0.19
 - **Plain rolling digits:** the counter's digits no longer have a shaded box behind them; they're printed on the button like the name, and still roll up to each new number. The "+" in front is gone too: it shows just the number of points.
 - **Light stays in its hole:** a pressed button sits below the plate that holds the grid, so its light can't reach the plate around it. The glow of a lit button, and the slow breathing light while the other player's points count, now show only inside that button's own hexagonal hole, with nothing spilling past its edge into the gaps.

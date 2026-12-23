@@ -83,6 +83,7 @@ grad('rim', 'linearGradient', [[0, '#ffffff80'], [0.45, '#ffffff14'], [0.75, '#0
 const clip = el('clipPath', { id: 'sockClip' }, defs); el('path', { d: PATH_IN }, clip);
 // A pressed button sits below the plate, so its light only shows inside its own hole (Ofir, 2026-12-23).
 const hole = el('clipPath', { id: 'holeClip' }, defs); el('path', { d: PATH_SOCK }, hole);
+const capClip = el('clipPath', { id: 'capClip' }, defs); el('path', { d: PATH_CAP }, capClip);
 const made = new Set();
 function paint(id, h, sat) { // gradients for one light colour
   if (made.has(id)) return; made.add(id);
@@ -170,6 +171,8 @@ function build(p) {
   const side = el('path', { class: 'side', d: PATH_CAP, fill: `hsl(${p.h} ${p.sat * .25}% 9%)`, transform: 'translate(0 6)' }, cap);
   el('path', { class: 'face-off', d: PATH_CAP, fill: `url(#off-${pid})` }, cap);
   const faceOn = el('path', { class: 'face-on', d: PATH_CAP, fill: `url(#on-${pid})` }, cap);
+  // the clock sweep while Ethereum blocks are counted (see setSweep), under the sticker
+  const sweep = el('path', { class: 'sweep', 'clip-path': 'url(#capClip)', d: '' }, cap);
   // the sticker: the name (or an emoji), slightly squashed toward the rim as if it follows the dome
   const label = el('g', { class: 'label', transform: 'translate(0 -1) scale(1 .94)' }, cap);
   const name = el('text', { class: 'name' }, label);
@@ -184,7 +187,7 @@ function build(p) {
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .32, 'stroke-width': 14, transform: 'translate(0 6)' }, ins);
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .45, 'stroke-width': 5, transform: 'translate(0 2.5)' }, ins);
   p.g = g; p.glow = glow;
-  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn, pts, name, label };
+  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn, pts, name, label, sweep };
   showLabel(p);
   p.v = { x: 0, y: 0, ty: -4, s: 1, on: 0, glow: 0 };
   p.anim = {};
@@ -281,6 +284,7 @@ window.HIUSH_GRID = {
     if (p.note) { p.el.name.textContent = p.note; p.el.name.classList.remove('emo'); } else showLabel(p);
   },
   setCounter(p, v) { setCounter(p, v); },
+  setSweep(p, t0, ms) { setSweep(p, t0, ms); },
   setLabel(p, text) { if (p.el && p.el.pts.textContent !== text) p.el.pts.textContent = text; },
   onTap: null, // js/game.js sets this: a tap on a real person's hexagon is a move in the game with them
   addPerson(pub, name) {
@@ -353,6 +357,29 @@ function rollFrame(now) {
     d.strip.style.transform = `translateY(${(-d.pos * DH).toFixed(2)}px)`;
   }
   rollRaf = rolling.size ? requestAnimationFrame(rollFrame) : 0;
+}
+// ---------- the clock sweep ----------
+// While Ethereum blocks are counted, the button fills like an app downloading on iOS: a slice grows
+// from the centre, clockwise from the top, and goes all the way round in 12 seconds (one sixth of
+// the hexagon every 2 seconds), then starts again with the next block (Ofir, 2026-12-23).
+const sweeping = new Set(); let sweepTimer = 0;
+function sweepPath(f) {
+  if (f <= 0) return '';
+  const R = S * 1.2;
+  if (f >= 0.999) return `M0 ${-R}A${R} ${R} 0 1 1 0 ${R}A${R} ${R} 0 1 1 0 ${-R}Z`;
+  const a = f * 2 * Math.PI, x = (R * Math.sin(a)).toFixed(2), y = (-R * Math.cos(a)).toFixed(2);
+  return `M0 0L0 ${-R}A${R} ${R} 0 ${f > 0.5 ? 1 : 0} 1 ${x} ${y}Z`;
+}
+function sweepTick() {
+  if (!sweeping.size) { clearInterval(sweepTimer); sweepTimer = 0; return; }
+  const now = Date.now();
+  for (const p of sweeping) p.el.sweep.setAttribute('d', sweepPath(((now - p.sweep.t0) % p.sweep.ms) / p.sweep.ms));
+}
+function setSweep(p, t0, ms) { // t0: when the current round started (ms), or null to stop
+  if (!p.el) return;
+  if (t0 === null || t0 === undefined) { if (p.sweep) { p.sweep = null; sweeping.delete(p); p.el.sweep.setAttribute('d', ''); } return; }
+  p.sweep = { t0, ms: ms || 12000 }; sweeping.add(p);
+  if (!sweepTimer) sweepTimer = setInterval(sweepTick, 40);
 }
 function onPeople() { document.dispatchEvent(new Event('hiush:people')); }
 

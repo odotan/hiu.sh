@@ -140,6 +140,14 @@ function points(a, b) { // a: the stamp when the clock started, b: the stamp now
   const p2 = Math.max(0, Math.floor((first - e0ts) / ETH_S));
   return p1 + p2 + Math.min(END_BLOCKS, b.btc.h - a.btc.h);
 }
+// Which part of the count a send is in: 'sol' until the first Ethereum block after it, then 'eth',
+// then 'btc' once a Bitcoin block has come. Matches points() above.
+function phaseOf(a, b) {
+  if (!a.eth || !b.eth) return 'sol';
+  const e0 = a.eth.n + Math.max(0, Math.floor((a.at - a.eth.ts) / ETH_S));
+  if (b.eth.n <= e0) return 'sol';
+  return (a.btc && b.btc && b.btc.h > a.btc.h) ? 'btc' : 'eth';
+}
 const ended = g => !!(g.anchor && g.anchor.btc && tips.btc && tips.btc.h - g.anchor.btc.h >= END_BLOCKS);
 
 // ---------- games ----------
@@ -232,6 +240,9 @@ function syncHexes() {
     grid.setNote(p, f && f.until >= Date.now() ? f.text : null); // "gave 21" in place of the name for a moment
     if (live !== null || on) grid.setCounter(p, live || 0); // the rolling number drums
     else { grid.setCounter(p, null); grid.setLabel(p, mine ? mine + ' pts' : ''); }
+    // the 12-second clock sweep while Ethereum blocks are counted, started at the latest block
+    const ls = on && g && g.anchor ? liveStamp() : null;
+    if (ls && phaseOf(g.anchor, ls) === 'eth') grid.setSweep(p, ls.eth.ts * 1000, ETH_S * 1000); else grid.setSweep(p, null);
   }
 }
 
