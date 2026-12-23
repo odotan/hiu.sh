@@ -186,7 +186,8 @@ function sendHiu(g) {
 }
 // What the relays said about each HiU sent, so the phone can tell you whether it got out.
 const outbox = new Map(); let lastSend = null, lastCredit = null;
-const flash = new Map(); // pub -> {text, until}: what your press just gave them, shown on the hexagon for a moment
+const flash = new Map(); // pub -> {text, until}: a short note on a person's button, in its points line ("gave +5", "got 22")
+const note = (p, text, ms = 3000) => { if (p && p.pub) flash.set(p.pub, { text, until: Date.now() + ms }); };
 function onOk(id, url, ok, msg) {
   const t = outbox.get(id); if (!t) return;
   if (ok) t.took.add(url); else t.refused.set(url, msg);
@@ -196,7 +197,7 @@ function showSent(t) {
   const who = t.to.map(nameOf).join(', ');
   const n = new Set([...t.took].map(u => u)).size;
   if (n) { toastHide(); return; } // it got out: "gave +N" is already on their button
-  toast(t.refused.size ? 'No relay took it: ' + [...t.refused.values()][0].slice(0, 80) : 'Sending to ' + who + '…');
+  // a refusal from one relay is normal while others still answer; the 8-second check below speaks up if none took it
 }
 let toastTimer = 0;
 function toast(text, ms = 3500) {
@@ -217,7 +218,7 @@ async function tapPerson(p) {
   const g = gameFor([me.pub, p.pub]);
   // A game saved before v0.0.21 has no copy of your last move to send again, so if it got lost the
   // two phones could both wait forever. There, pressing again is allowed; the newest press wins.
-  if (g.holder === me.pub && !ended(g) && g.last) { buzz(6); toast('Waiting for ' + p.name + ' to press back.'); return; }
+  if (g.holder === me.pub && !ended(g) && g.last) { buzz(6); note(p, 'waiting', 1500); return; }
   if (sending) return;
   sending = p.pub; grid.setOn(p, true, true); buzz(12);
   sending = null;
@@ -225,8 +226,9 @@ async function tapPerson(p) {
   refreshTips(); // a HiU was made: refresh the cache
   if (err) { grid.setOn(p, false, true); buzz(6); toast(err); return; }
   current = g.id;
-  if (lastCredit) flash.set(p.pub, { text: 'gave +' + lastCredit.points, until: Date.now() + 3000 }); // shown on their button
-  setTimeout(() => { if (lastSend && !lastSend.took.size && Date.now() - lastSend.t0 > 7000) toast('No relay has taken it yet. Check the connection; relays ' + relayCount[0] + ' of ' + relayCount[1] + ' connected.', 6000); }, 8000);
+  flash.delete(p.pub); // a note like "tap to start" is done once you press
+  if (lastCredit) note(p, 'gave +' + lastCredit.points); // shown on their button
+  setTimeout(() => { if (lastSend && !lastSend.took.size && Date.now() - lastSend.t0 > 7000) toast('No relay has taken it yet' + (lastSend.refused.size ? ' (' + [...lastSend.refused.values()][0].slice(0, 60) + ')' : '') + '. It keeps trying; relays ' + relayCount[0] + ' of ' + relayCount[1] + ' connected.', 6000); }, 8000);
 }
 grid.onTap = tapPerson;
 function syncHexes() {
@@ -301,7 +303,8 @@ function receive(w) {
   unseen++;
   saveGames(); paint();
   buzz(15);
-  toast(nameOf(m.from) + ' pressed' + (mine !== null ? ' back. +' + mine + ' points to you.' : '. Your turn: tap their hexagon.'));
+  const who = personOf(m.from); // what you got goes on their button, in the points line, not in a box
+  if (who) note(who, mine !== null ? 'got ' + mine : 'your turn');
 }
 
 // ---------- the Play panel ----------
@@ -368,7 +371,6 @@ $('send').onclick = () => {
   if (!g) return;
   const err = sendHiu(g);
   $('sendMsg').textContent = err || 'Sending to ' + (g.members.length - 1) + (g.members.length > 2 ? ' people.' : ' person.');
-  if (!err) toast('Sending…');
 };
 
 // ---------- adding a person: your code to scan, and a scanner for theirs ----------
@@ -463,7 +465,7 @@ $('addGo').onclick = () => {
   if (!p) { $('addMsg').textContent = 'The grid is full.'; return; }
   closeAdd();
   paint();
-  toast('Tap ' + p.name + '\u2019s hexagon to send your first HiU.', 5000);
+  note(p, 'tap to start', 5000);
 };
 
 // ---------- start ----------

@@ -2,6 +2,10 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.22
+- **"got 22" on the button:** when someone presses back and points come to you, their button says "got 22" (or however many you got) for 3 seconds, in the points line, the same way "gave +5" shows when you press. The text box no longer pops up for it.
+- **No text box for everyday things:** the first press from someone shows "your turn" on their button, tapping a button that's waiting shows "waiting" on it, and a newly added person's button shows "tap to start". The box now only appears when something goes wrong, like no relay taking a press after 8 seconds.
+
 ## v0.0.21
 - **"gave +N" on the button:** when you press, the button you pressed says "gave +5" (or however many points you sent) for 3 seconds, in the same line where points show, and the message box below no longer pops up. It only appears now if something goes wrong.
 - **No more both sides stuck pressed:** this could happen after a phone slept. Three causes fixed:
