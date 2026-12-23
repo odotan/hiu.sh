@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.33
+- **Solana part of the count, closer to what you see:** the Solana part had a gap too. A press's time was rounded down to the whole second, which could lose up to 2 points (2.5 Solana blocks a second), and it was taken before the second of proof of work, so that second counted against the waiting side. The time is now kept to the millisecond and taken right before the press goes out. What's left is the time the press takes to reach the other phone, and any difference between the two phones' clocks.
+
 ## v0.0.32
 - **Counter and points agree:** once the Ethereum clock was showing, the counter could say one more than the points the reply then gave. The counter was moving to the next Ethereum block by time, 12 seconds after the last one, before the app had actually read that block; a reply carries only blocks really read. The counter now counts only Ethereum blocks the app has read, the same way a reply does, so what you see is what's given. The clock fill still runs smoothly between blocks. Verify uses the same rule, so nothing there changes.
 

@@ -122,7 +122,8 @@ function liveCount(g) {
 }
 // Ofir's rule: a HiU carries the latest Solana, Ethereum and Bitcoin blocks from the cache, together
 // placing it in time to under a second, and a press never waits. A chain never read is left empty.
-const stamp = () => (tips.sol || tips.eth || tips.btc) ? { sol: tips.sol || null, eth: tips.eth || null, btc: tips.btc || null, at: Math.floor(Date.now() / 1000) } : null;
+const nowAt = () => Math.round(Date.now()) / 1000; // to the millisecond: whole seconds lost up to 2.5 Solana points (v0.0.33)
+const stamp = () => (tips.sol || tips.eth || tips.btc) ? { sol: tips.sol || null, eth: tips.eth || null, btc: tips.btc || null, at: nowAt() } : null;
 
 // ---------- points ----------
 function points(a, b) { // a: the stamp when the clock started, b: the stamp now or of the response
@@ -204,13 +205,16 @@ async function sendHiu(g, onProgress) {
     for (let i = 0; i < 8 && !(tips.sol && tips.sol.slot > g.anchor.sol.slot); i++) { await freshSol(); if (!(tips.sol && tips.sol.slot > g.anchor.sol.slot)) await new Promise(r => setTimeout(r, 400)); }
     if (!(tips.sol && tips.sol.slot > g.anchor.sol.slot)) return 'Waiting for a new Solana block. Try again in a moment.';
   }
-  const s = stamp() || { sol: null, eth: null, btc: null, at: Math.floor(Date.now() / 1000) };
+  let s = stamp() || { sol: null, eth: null, btc: null, at: nowAt() };
   const to = g.members.filter(x => x !== me.pub);
   const salt = N.hex(crypto.getRandomValues(new Uint8Array(16))), ans = g.lastId || '', turn = g.turn + 1;
   const lvl = Math.max(0, ...to.map(x => +levels[x] || 0));
   let rec = { v: 1, c: W.commit(JSON.stringify({ salt, group: g.id, turn, ans })), prev: lastHeard, lvl,
     sol: s.sol && { slot: s.sol.slot, hash: s.sol.hash }, eth: s.eth && { n: s.eth.n, hash: s.eth.hash }, btc: s.btc && { h: s.btc.h, hash: s.btc.hash } };
   rec = await W.mine(rec, onProgress);
+  // The time is taken again once the work is done, just before sending (it isn't part of the hashed
+  // record), so the second of work isn't counted against the other side's points (v0.0.33).
+  s = { ...s, at: nowAt() };
   if (g.holder === me.pub && !ended(g) && g.last) return 'Already waiting for them.'; // something else moved while working
   let credit = null;
   if (g.holder && g.holder !== me.pub) {
