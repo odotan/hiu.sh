@@ -178,7 +178,8 @@ function sendHiu(g) {
   const data = { app: 'hiu.sh', v: 1, type: 'hiu', group: g.members, turn: g.turn, stamp: s, credit };
   const exp = Math.floor(Date.now() / 1000) + EXPIRY_S;
   const track = { to: g.members.filter(x => x !== me.pub), took: new Set(), refused: new Map(), t0: Date.now(), credit };
-  for (const to of track.to) { const id = relays.publish(N.wrap(data, me.priv, to, exp)); outbox.set(id, track); }
+  g.last = []; // kept so the move can be sent again until the other side answers (see resendMoves)
+  for (const to of track.to) { const w = N.wrap(data, me.priv, to, exp); g.last.push(w); const id = relays.publish(w); outbox.set(id, track); }
   lastSend = track;
   saveGames(); paint();
   return '';
@@ -194,8 +195,8 @@ function onOk(id, url, ok, msg) {
 function showSent(t) {
   const who = t.to.map(nameOf).join(', ');
   const n = new Set([...t.took].map(u => u)).size;
-  toast(n ? 'Sent to ' + who + '.' + (t.credit ? ' ' + t.credit.points + ' points to them.' : '')
-    : t.refused.size ? 'No relay took it: ' + [...t.refused.values()][0].slice(0, 80) : 'Sending to ' + who + '…');
+  if (n) { toastHide(); return; } // it got out: "gave +N" is already on their button
+  toast(t.refused.size ? 'No relay took it: ' + [...t.refused.values()][0].slice(0, 80) : 'Sending to ' + who + '…');
 }
 let toastTimer = 0;
 function toast(text, ms = 3500) {
@@ -203,6 +204,7 @@ function toast(text, ms = 3500) {
   el.textContent = text; el.classList.add('show');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
+function toastHide() { const el = $('toast'); if (el) el.classList.remove('show'); clearTimeout(toastTimer); }
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
 
 // ---------- the hexagon is the move ----------
@@ -213,7 +215,9 @@ let sending = null; // the person a HiU is being sent to, while the fresh blocks
 async function tapPerson(p) {
   if (!me || !relays) return;
   const g = gameFor([me.pub, p.pub]);
-  if (g.holder === me.pub && !ended(g)) { buzz(6); toast('Waiting for ' + p.name + ' to press back.'); return; }
+  // A game saved before v0.0.21 has no copy of your last move to send again, so if it got lost the
+  // two phones could both wait forever. There, pressing again is allowed; the newest press wins.
+  if (g.holder === me.pub && !ended(g) && g.last) { buzz(6); toast('Waiting for ' + p.name + ' to press back.'); return; }
   if (sending) return;
   sending = p.pub; grid.setOn(p, true, true); buzz(12);
   sending = null;
@@ -221,8 +225,7 @@ async function tapPerson(p) {
   refreshTips(); // a HiU was made: refresh the cache
   if (err) { grid.setOn(p, false, true); buzz(6); toast(err); return; }
   current = g.id;
-  if (lastCredit) flash.set(p.pub, { text: 'gave ' + lastCredit.points, until: Date.now() + 3000 });
-  toast(lastCredit ? 'Sending to ' + p.name + '. ' + lastCredit.points + ' points to them.' : 'Sending to ' + p.name + '…');
+  if (lastCredit) flash.set(p.pub, { text: 'gave +' + lastCredit.points, until: Date.now() + 3000 }); // shown on their button
   setTimeout(() => { if (lastSend && !lastSend.took.size && Date.now() - lastSend.t0 > 7000) toast('No relay has taken it yet. Check the connection; relays ' + relayCount[0] + ' of ' + relayCount[1] + ' connected.', 6000); }, 8000);
 }
 grid.onTap = tapPerson;
@@ -237,8 +240,9 @@ function syncHexes() {
     const live = on && g.anchor && stamp() ? liveCount(g) : null;
     const f = flash.get(p.pub);
     if (f && f.until < Date.now()) flash.delete(p.pub);
-    grid.setNote(p, f && f.until >= Date.now() ? f.text : null); // "gave 21" in place of the name for a moment
-    if (live !== null || on) grid.setCounter(p, live || 0); // the rolling number drums
+    grid.setNote(p, null);
+    if (f && f.until >= Date.now()) { grid.setCounter(p, null); grid.setLabel(p, f.text); } // "gave +21" on the button, in the points line, for 3 s
+    else if (live !== null || on) grid.setCounter(p, live || 0); // the rolling number drums
     else { grid.setCounter(p, null); grid.setLabel(p, mine ? mine + ' pts' : ''); }
     // the 12-second clock sweep while Ethereum blocks are counted, started at the latest block
     const ls = on && g && g.anchor ? liveStamp() : null;
@@ -246,6 +250,22 @@ function syncHexes() {
   }
 }
 
+// While it's your move that is waiting, send it again every 30 s and whenever the phone wakes, in case
+// it never got out (relays drop repeats they already have, and the other phone ignores ones it has seen).
+function resendMoves() {
+  if (!me || !relays) return;
+  for (const g of Object.values(games)) if (g.holder === me.pub && !ended(g) && Array.isArray(g.last)) g.last.forEach(w => relays.publish(w));
+}
+// Reset (bottom bar) clears who is waiting in every game, so no game can stay stuck; scores stay.
+window.HIUSH_RESET_GAMES = () => { for (const g of Object.values(games)) { g.holder = null; g.anchor = null; g.last = null; } flash.clear(); saveGames(); paint(); };
+let hiddenAt = 0;
+function wakeUp() { // the phone came back: reconnect to the relays (asks them again for missed moves) and resend
+  if (!relays) return;
+  relays.wake(); refreshTips(); setTimeout(resendMoves, 1500);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (Date.now() - hiddenAt > 3000) wakeUp(); });
+window.addEventListener('online', () => wakeUp());
+window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
 const waiting = [];
 function receive(w) {
   if (seen.includes(w.id) || !me) return;
@@ -261,12 +281,22 @@ function receive(w) {
   if (!d.group.includes(m.from) || !d.group.includes(me.pub) || !d.group.every(N.validPub)) { saveGames(); return; }
   // freshness check
   const ref = now - m.at < 60 ? tips.eth.n : tips.eth.n - Math.floor((now - m.at) / ETH_S);
-  if (d.stamp.eth && d.stamp.eth.n < ref - SLACK) { dropped++; saveGames(); paint(); toast('A HiU from ' + nameOf(m.from) + ' came too late and was thrown away.'); return; }
+  // A stale stamp (an old block cache after the phone slept) no longer throws the move away, since
+  // that left both phones waiting on each other. The move still counts, but its points clock starts
+  // from this phone's own latest blocks, so an old stamp can't add points.
+  const stale = !!(d.stamp.eth && d.stamp.eth.n < ref - SLACK);
+  if (stale) { dropped++; const ls = liveStamp(); if (ls) d.stamp = ls; }
   for (const pub of d.group) if (pub !== me.pub && !personOf(pub)) grid.addPerson(pub, 'new ' + N.npub(pub).slice(5, 9));
   const g = gameFor(d.group);
+  // Two presses that crossed on the way (neither had seen the other's): the newer one wins on both
+  // phones, so they always agree who is waiting. Ties go to the higher key.
+  if (g.holder === me.pub && (d.turn | 0) <= g.turn && g.anchor) {
+    const a = g.anchor.at || 0, b = d.stamp.at || 0;
+    if (a > b || (a === b && me.pub > m.from)) { saveGames(); resendMoves(); return; } // ours is newer: keep it, and make sure they get it
+  }
   let mine = null;
   if (g.holder && g.holder !== m.from && g.anchor) { const pts = points(g.anchor, d.stamp); g.scores[g.holder] = (g.scores[g.holder] || 0) + pts; if (g.holder === me.pub) mine = pts; }
-  g.holder = m.from; g.anchor = d.stamp; g.turn = Math.max(g.turn + 1, d.turn | 0);
+  g.holder = m.from; g.anchor = d.stamp; g.turn = Math.max(g.turn + 1, d.turn | 0); g.last = null;
   if (!current) current = g.id;
   unseen++;
   saveGames(); paint();
@@ -444,6 +474,9 @@ function start() {
   startPolling();
   paint();
   setInterval(paint, 1000);
+  setInterval(() => { if (!document.hidden) resendMoves(); }, 30000);
+  let lastBeat = Date.now(); // a frozen timer means the phone slept, even if no visibility event came
+  setInterval(() => { const n = Date.now(); if (n - lastBeat > 15000 && !document.hidden) wakeUp(); lastBeat = n; }, 2000);
   setInterval(() => { if (me) syncHexes(); }, 200); // the counter on your hexagon moves with each Solana slot
 }
 document.addEventListener('hiush:people', paint);

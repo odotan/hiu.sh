@@ -116,6 +116,10 @@ export const RELAYS = ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.pri
 // onOk(eventId, relayUrl, accepted, message) reports what each relay said about each event sent.
 export function pool(onEvent, onStatus, priv, onOk) {
   const conns = new Map(); let filter = null;
+  // Events a relay hasn't answered OK yet, kept per relay across reconnects and sent again on every
+  // new connection: a phone that slept can have a socket that looks open but is dead, and an event
+  // sent into it would otherwise be lost (Ofir, 2026-12-23: both sides stuck pressed after sleep).
+  const unacked = new Map(RELAYS.map(u => [u, new Map()]));
   const status = () => onStatus && onStatus([...conns.values()].filter(c => c.ws.readyState === 1).length, RELAYS.length);
   const req = () => JSON.stringify(['REQ', 'hiush', typeof filter === 'function' ? filter() : filter]);
   function open(url) {
@@ -123,7 +127,7 @@ export function pool(onEvent, onStatus, priv, onOk) {
     try { ws = new WebSocket(url); } catch (e) { return; }
     const c = { ws, url, wait: [], sent: new Map(), authId: null, authed: false };
     conns.set(url, c);
-    ws.onopen = () => { status(); if (filter) ws.send(req()); c.wait.splice(0).forEach(m => ws.send(m)); };
+    ws.onopen = () => { status(); if (filter) ws.send(req()); c.wait = []; for (const m of unacked.get(url).values()) ws.send(m); };
     ws.onmessage = m => {
       let d; try { d = JSON.parse(m.data); } catch (e) { return; }
       if (d[0] === 'EVENT' && d[2]) { try { onEvent(d[2], url); } catch (e) {} }
@@ -139,12 +143,13 @@ export function pool(onEvent, onStatus, priv, onOk) {
         }
         const s = c.sent.get(d[1]);
         if (s && !d[2] && /^auth-required/.test(msg) && !c.authed) { s.retry = true; return; }
+        unacked.get(url).delete(d[1]);
         if (onOk) onOk(d[1], url, !!d[2], msg);
       } else if (d[0] === 'CLOSED' && d[1] === 'hiush' && /^auth-required/.test(String(d[2] || ''))) {
         /* the relay asks for AUTH first; the REQ is sent again once it is done */
       }
     };
-    ws.onclose = () => { status(); setTimeout(() => open(url), 5000 + Math.random() * 5000); };
+    ws.onclose = () => { status(); if (conns.get(url) === c) setTimeout(() => { if (conns.get(url) === c) open(url); }, 5000 + Math.random() * 5000); };
     ws.onerror = () => {};
   }
   RELAYS.forEach(open);
@@ -155,9 +160,16 @@ export function pool(onEvent, onStatus, priv, onOk) {
       for (const c of conns.values()) {
         c.sent.set(ev.id, { msg, retry: false });
         if (c.sent.size > 200) c.sent.delete(c.sent.keys().next().value);
-        c.ws.readyState === 1 ? c.ws.send(msg) : c.wait.push(msg);
+        const u = unacked.get(c.url); u.set(ev.id, msg); if (u.size > 50) u.delete(u.keys().next().value);
+        if (c.ws.readyState === 1) c.ws.send(msg);
       }
       return ev.id;
+    },
+    // After the phone wakes, open every connection again (sockets often die silently in sleep), which
+    // also asks each relay again for anything sent while asleep and resends what wasn't confirmed.
+    wake() {
+      for (const [url, c] of conns) { conns.delete(url); try { c.ws.onclose = null; c.ws.close(); } catch (e) {} open(url); }
+      status();
     },
   };
 }

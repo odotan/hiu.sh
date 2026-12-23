@@ -676,6 +676,7 @@ $('reset').onclick = e => {
   clearTimeout(resetArmed); resetArmed = 0; b.textContent = 'Reset';
   initialLayout();
   people.forEach(p => { if (!p.pub) setOn(p, !!p.me, true); moveTo(p, ...centre(p.r, p.c), true); });
+  if (window.HIUSH_RESET_GAMES) window.HIUSH_RESET_GAMES(); // nobody waits on anybody after a reset (scores stay)
   save(); centreView();
 };
 let vw = innerWidth, vh = innerHeight;

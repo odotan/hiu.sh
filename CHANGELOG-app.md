@@ -2,6 +2,15 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.21
+- **"gave +N" on the button:** when you press, the button you pressed says "gave +5" (or however many points you sent) for 3 seconds, in the same line where points show, and the message box below no longer pops up. It only appears now if something goes wrong.
+- **No more both sides stuck pressed:** this could happen after a phone slept. Three causes fixed:
+  - A sleeping phone's relay connections can die without saying so, and a press sent into them was lost. Now the app reconnects to every relay when the phone wakes, asks again for anything it missed, and keeps resending a press until a relay confirms it.
+  - Your waiting move is sent again every 30 seconds and on every wake until the other side answers.
+  - A press stamped with old blocks (from a phone that just woke) used to be thrown away by the other phone. Now it still counts as a move; its points just start from the receiving phone's own latest blocks.
+- **Crossed presses:** if both of you press at the same moment, the newer press wins on both phones, so they always agree whose turn it is.
+- **A way out:** Reset now also clears who is waiting in every game (scores stay). A game already stuck before this version can also be pressed again, and the newest press wins.
+
 ## v0.0.20
 - **A clock while Ethereum blocks count:** once the counter is counting Ethereum blocks, your hexagon fills like an app downloading on iOS: a soft slice grows from the centre, clockwise from the top, and goes all the way round in 12 seconds (one sixth of the hexagon every 2 seconds), timed from the latest Ethereum block. With the next block it starts again. It stays inside the button, under the name and the number. There's no clock during the fast Solana part.
 
