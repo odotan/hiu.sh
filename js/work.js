@@ -44,9 +44,40 @@ export function check(r) { // r: the public record; gives { ok, id, reason }
   } catch (e) { return { ok: false, reason: 'bad record' }; }
 }
 
-// Find the nonce. onProgress(fraction of the expected work) is called between chunks so the screen
-// can fill the hexagon; the search yields to the page every ~16 ms so the app stays smooth.
-export async function mine(r, onProgress) {
+// v0.0.35: the search runs in a Web Worker (js/work-worker.js), a tight loop off the page, so the
+// screen can't slow it down and the browser doesn't throttle it in a tab that isn't in front. The
+// winning nonce is checked again here with noble's SHA-256 before it's used. Where workers aren't
+// available it falls back to the loop on the page (mineHere).
+const WORKER = new URL('./work-worker.js' + (new URL(import.meta.url).search || ''), import.meta.url);
+export function mine(r, onProgress) {
+  if (typeof Worker === 'undefined') return mineHere(r, onProgress);
+  return new Promise(resolve => {
+    let w; try { w = new Worker(WORKER); } catch (e) { resolve(mineHere(r, onProgress)); return; }
+    const lvl = Number(r.lvl || 0), expected = Math.pow(2, PREFIX_BITS + lvl);
+    w.onmessage = e => {
+      const m = e.data;
+      if (m.progress !== undefined) { if (onProgress) onProgress(m.progress / expected); return; }
+      w.terminate();
+      const out = { ...r, n: m.n }, c = check(out);
+      if (c.ok) { if (onProgress) onProgress(1); resolve({ ...out, id: c.id }); }
+      else resolve(mineHere(r, onProgress)); // should never happen: noble disagreed, so search here
+    };
+    w.onerror = () => { w.terminate(); resolve(mineHere(r, onProgress)); };
+    w.postMessage({ pre: preimage(r), lvl, start: Math.floor(Math.random() * 1e9) });
+  });
+}
+// Tries a second in the worker, measured over about 0.3 s (null if workers aren't available).
+export function workerRate() {
+  if (typeof Worker === 'undefined') return Promise.resolve(null);
+  return new Promise(resolve => {
+    let w; try { w = new Worker(WORKER); } catch (e) { resolve(null); return; }
+    w.onmessage = e => { w.terminate(); resolve(e.data.rate || null); };
+    w.onerror = () => { w.terminate(); resolve(null); };
+    w.postMessage({ pre: preimage({ c: 'x'.repeat(43), prev: 'hiu' + 'x'.repeat(40), sol: { slot: 1, hash: 'x'.repeat(44) }, eth: { n: 1, hash: '0x' + 'x'.repeat(64) }, btc: { h: 1, hash: 'x'.repeat(64) } }), lvl: 0, bench: true });
+  });
+}
+// The search on the page itself: yields every ~16 ms so the app stays smooth.
+export async function mineHere(r, onProgress) {
   const mid = sha256.create().update(preimage(r)), lvl = Number(r.lvl || 0);
   const expected = Math.pow(2, PREFIX_BITS + lvl);
   let n = Math.floor(Math.random() * 1e9), tries = 0;

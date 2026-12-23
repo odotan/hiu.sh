@@ -2,6 +2,11 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.35
+- **Proof of work in a worker, the same speed in every browser:** the "hiu" search now runs in a Web Worker, a tight loop off the page. Before, it ran on the page in short bursts and handed control back between them, so a browser that slows page timers (some desktop browsers do, for instance when the window isn't in front or on battery saving) could stretch a one-second press to ten. The worker isn't slowed by the screen or throttled that way. Its SHA-256 is checked against the noble library's on every press.
+- **Same wait as before:** the worker does about 4 times as many tries a second, so every press now asks for 4 times as many tries (level 2), keeping the basic work at about a second on a current phone.
+- **Why a press is slow:** when the other person has raised their Work level, the button you pressed shows "work x4" (or however much more) while it works. Verify now shows how many tries a second this device does and how long the basic work takes on it.
+
 ## v0.0.34
 - **Totals that went wrong are fixed, and both phones now agree:** the two phones could disagree about a game, so one could show far more points than the other. Three causes, all fixed:
   - A press made from an old block cache (a phone that just woke) was treated as stale by the other phone, which swapped in its own blocks. That made the press fail its record check and get dropped there, while the sender had counted it. The two phones then disagreed about whose turn it was and the points. Presses now go through as sent.

@@ -192,6 +192,9 @@ let me = null, relays = null, relayCount = [0, N.RELAYS.length], dropped = 0, cu
 // network, from any game, and is signed by a one-time key. The private part (who it's for, which
 // press it answers) stays sealed; the record only carries a hash of it.
 let lastHeard = '', lastHeardAt = 0, perSec = 0;
+// v0.0.35: the search got about 4 times faster (it runs in a worker now), so every press does 4 times
+// as many tries as before (level 2), keeping the basic work at about a second on a current phone.
+const MIN_LVL = 2;
 let myLevel = 0; try { myLevel = +localStorage.getItem('hiush.level') || 0; } catch (e) {}
 let levels = {}; try { levels = JSON.parse(localStorage.getItem('hiush.levels') || '{}'); } catch (e) {}
 const saveLevels = () => { try { localStorage.setItem('hiush.levels', JSON.stringify(levels)); localStorage.setItem('hiush.level', String(myLevel)); } catch (e) {} };
@@ -217,7 +220,7 @@ async function sendHiu(g, onProgress) {
   let s = stamp() || { sol: null, eth: null, btc: null, at: nowAt() };
   const to = g.members.filter(x => x !== me.pub);
   const salt = N.hex(crypto.getRandomValues(new Uint8Array(16))), ans = g.lastId || '', turn = g.turn + 1;
-  const lvl = Math.max(0, ...to.map(x => +levels[x] || 0));
+  const lvl = Math.max(MIN_LVL, ...to.map(x => +levels[x] || 0));
   let rec = { v: 1, c: W.commit(JSON.stringify({ salt, group: g.id, turn, ans })), prev: lastHeard, lvl,
     sol: s.sol && { slot: s.sol.slot, hash: s.sol.hash }, eth: s.eth && { n: s.eth.n, hash: s.eth.hash }, btc: s.btc && { h: s.btc.h, hash: s.btc.hash } };
   rec = await W.mine(rec, onProgress);
@@ -284,9 +287,11 @@ async function tapPerson(p) {
   if (sending) return;
   sending = p.pub; grid.setOn(p, true, true); buzz(12);
   // the proof of work runs now; the button fills a sixth at a time, like six petals (Ofir's doc)
+  const extra = (+levels[p.pub] || 0) - MIN_LVL; // more work that they asked for with their Work button
+  if (extra > 0) grid.setNote(p, 'work x' + Math.round(Math.pow(2, extra)));
   let err;
   try { err = await sendHiu(g, f => grid.setProgress(p, f)); } catch (e) { err = 'Could not send: ' + e.message; }
-  grid.setProgress(p, null); sending = null;
+  grid.setProgress(p, null); grid.setNote(p, null); sending = null;
   refreshTips(); // a HiU was made: refresh the cache
   if (err) { grid.setOn(p, !!(g.holder === me.pub && !ended(g)), true); buzz(6); toast(err); return; }
   current = g.id;
@@ -639,6 +644,7 @@ async function runVerify() {
   lines.push(`<p>${r.okWork} press${r.okWork === 1 ? '' : 'es'} with valid "hiu" proof of work, sealed details matching their public records, and no press counted twice. ${found} of ${r.ids.length} public records found on the relays right now (they leave after about 30 hours).</p>`);
   if (r.issues.length) lines.push('<p>Found:</p><ul>' + r.issues.slice(0, 8).map(x => '<li>' + x + '</li>').join('') + '</ul>');
   else if (r.presses) lines.push('<p>Nothing wrong found.</p>');
+  if (perSec) lines.push(`<p class="small">This device does about ${Math.round(perSec).toLocaleString()} tries a second, so the basic work takes it about ${W.secondsFor(MIN_LVL, perSec).toFixed(1)} s on average${myLevel > MIN_LVL ? `, and the level you ask of new people about ${W.secondsFor(myLevel, perSec).toFixed(1)} s` : ''}.</p>`);
   lines.push('<p class="small">Not checked yet: that the block hashes are the real ones on each chain, the Solana checkpoints every 1,000 Solana blocks, and OpenTimestamps stamps. Those come in a later version.</p>');
   box.innerHTML = lines.join('');
 }
@@ -695,9 +701,10 @@ function setupAlerts() {
 // with yet. Each step doubles the work; the label shows how long it takes on this phone.
 function setupWork() {
   const b = $('work'); if (!b) return;
-  const show = () => { b.textContent = perSec ? 'Work ' + W.secondsFor(myLevel, perSec).toFixed(1) + 's' : 'Work'; };
-  setTimeout(() => { perSec = W.rate(); show(); }, 2500);
-  b.onclick = () => { myLevel = (myLevel + 1) % 6; saveLevels(); if (!perSec) perSec = W.rate(); show(); buzz(6); };
+  const show = () => { b.textContent = perSec ? 'Work ' + W.secondsFor(Math.max(MIN_LVL, myLevel), perSec).toFixed(1) + 's' : 'Work'; };
+  const measure = async () => { perSec = (await W.workerRate()) || W.rate(); show(); };
+  setTimeout(measure, 2500);
+  b.onclick = () => { myLevel = myLevel < MIN_LVL ? MIN_LVL + 1 : myLevel + 1 > MIN_LVL + 5 ? MIN_LVL : myLevel + 1; saveLevels(); show(); buzz(6); if (!perSec) measure(); };
   show();
 }
 document.addEventListener('hiush:people', paint);
