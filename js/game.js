@@ -138,11 +138,17 @@ function points(a, b) { // a: the stamp when the clock started, b: the stamp now
   const e0 = a.eth.n + missed, e0ts = a.eth.ts + missed * ETH_S;
   const p1 = solFor(e0ts + ETH_S); // Solana slots until that next Ethereum block
   if (b.eth.n <= e0) return Math.min(p1, solFor(b.at));
-  if (!a.btc || !b.btc || b.btc.h <= a.btc.h) return p1 + (b.eth.n - e0);
+  // v0.0.34: block counts can't run ahead of the time that passed, so a stamp made from an old block
+  // cache (a phone that just woke) can't add points it didn't wait for: at most one Ethereum block
+  // per 12 seconds and one Bitcoin block per minute since the send. Both phones work this out the same.
+  const ethMax = Math.max(0, Math.ceil((b.at - e0ts) / ETH_S));
+  const ethN = Math.min(b.eth.n - e0, ethMax);
+  if (!a.btc || !b.btc || b.btc.h <= a.btc.h) return p1 + ethN;
   const first = btcTimes.get(a.btc.h + 1) ?? (a.btc.ts + 600);
   if (!btcTimes.has(a.btc.h + 1)) btcTime(a.btc.h + 1).then(t => t && paint());
-  const p2 = Math.max(0, Math.floor((first - e0ts) / ETH_S));
-  return p1 + p2 + Math.min(END_BLOCKS, b.btc.h - a.btc.h);
+  const p2 = Math.min(ethN, Math.max(0, Math.floor((first - e0ts) / ETH_S)));
+  const btcN = Math.min(b.btc.h - a.btc.h, Math.max(1, Math.ceil((b.at - a.at) / 60)));
+  return p1 + p2 + Math.min(END_BLOCKS, btcN);
 }
 // Which part of the count a send is in: 'sol' until the first Ethereum block after it, then 'eth',
 // then 'btc' once a Bitcoin block has come. Matches points() above.
@@ -205,6 +211,9 @@ async function sendHiu(g, onProgress) {
     for (let i = 0; i < 8 && !(tips.sol && tips.sol.slot > g.anchor.sol.slot); i++) { await freshSol(); if (!(tips.sol && tips.sol.slot > g.anchor.sol.slot)) await new Promise(r => setTimeout(r, 400)); }
     if (!(tips.sol && tips.sol.slot > g.anchor.sol.slot)) return 'Waiting for a new Solana block. Try again in a moment.';
   }
+  // A block cache older than 20 seconds (the phone just woke, say) is read again first, waiting at
+  // most 3 seconds, so a press carries current blocks (v0.0.34).
+  if (['sol', 'eth'].some(k => Date.now() - tipAt[k] > 20000)) await Promise.race([Promise.all([poll('sol', getSol), poll('eth', getEth), poll('btc', getBtc)]), new Promise(r => setTimeout(r, 3000))]);
   let s = stamp() || { sol: null, eth: null, btc: null, at: nowAt() };
   const to = g.members.filter(x => x !== me.pub);
   const salt = N.hex(crypto.getRandomValues(new Uint8Array(16))), ans = g.lastId || '', turn = g.turn + 1;
@@ -341,8 +350,11 @@ function receive(w) {
   // A stale stamp (an old block cache after the phone slept) no longer throws the move away, since
   // that left both phones waiting on each other. The move still counts, but its points clock starts
   // from this phone's own latest blocks, so an old stamp can't add points.
-  const stale = !!(d.stamp.eth && d.stamp.eth.n < ref - SLACK);
-  if (stale) { dropped++; const ls = liveStamp(); if (ls) d.stamp = ls; }
+  // v0.0.34: a stale stamp is no longer swapped for this phone's own blocks. That swap made the
+  // press fail its record check and get dropped here while the sender counted it, so the two phones
+  // disagreed about the game and its points. Old stamps now go through as sent; points() can't let
+  // them add points nobody waited for.
+  if (d.stamp.eth && d.stamp.eth.n < ref - SLACK) dropped++;
   for (const pub of d.group) if (pub !== me.pub && !personOf(pub)) grid.addPerson(pub, 'new ' + N.npub(pub).slice(5, 9));
   // v0.0.26: the press must carry its public record with valid proof of work, and the sealed opening
   // must match the record's commitment and block stamps. Since the v0.0.30 fresh start, a press
@@ -544,6 +556,7 @@ $('addGo').onclick = () => {
 // ---------- start ----------
 function start() {
   me = window.HIUSH_KEY;
+  rescore(); // totals from the press history (v0.0.34)
   relays = N.pool(ev => ev.kind === N.PRESS_KIND ? heard(ev) : receive(ev), (n, all) => { relayCount = [n, all]; paint(); }, me.priv, onOk);
   relays.subscribe(() => [{ kinds: [1059], '#p': [me.pub], since: Math.max(SINCE - 120, Math.floor(Date.now() / 1000) - 2 * 86400) },
     { kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 3600, limit: 20 }, // presses heard on the network
@@ -565,6 +578,22 @@ function start() {
 // record on the relays. Points from before the history started can't be checked.
 const lookFor = new Set(), foundOnRelays = new Set();
 function addMove(g, mv) { (g.moves || (g.moves = [])).push(mv); if (g.moves.length > 400) g.moves.splice(0, g.moves.length - 400); }
+// v0.0.34: scores come from the press history, so both phones get the same totals from the same
+// presses, and a wrong total can't stick. They are worked out again every time the app opens.
+function creditsOf(g) {
+  const sc = {}; let prev = null;
+  for (const m of g.moves || []) {
+    if (m.reset) { prev = null; continue; }
+    if (prev && prev.from !== m.from && m.rec && W.check(m.rec).ok) {
+      const slower = !(prev.stamp && prev.stamp.sol && m.stamp && m.stamp.sol) || m.stamp.sol.slot > prev.stamp.sol.slot;
+      const gone = prev.stamp && m.stamp && prev.stamp.btc && m.stamp.btc && m.stamp.btc.h - prev.stamp.btc.h >= END_BLOCKS;
+      if (slower && !gone) sc[prev.from] = (sc[prev.from] || 0) + points(prev.stamp, m.stamp);
+    }
+    prev = m;
+  }
+  return sc;
+}
+function rescore() { for (const g of Object.values(games)) if (g.moves) g.scores = creditsOf(g); saveGames(); }
 function verifyMine() {
   const out = { presses: 0, okWork: 0, issues: [], mine: 0, checked: 0, ids: [] }, seenIds = new Set();
   for (const g of Object.values(games)) {

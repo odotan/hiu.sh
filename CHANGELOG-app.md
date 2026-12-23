@@ -2,6 +2,13 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.34
+- **Totals that went wrong are fixed, and both phones now agree:** the two phones could disagree about a game, so one could show far more points than the other. Three causes, all fixed:
+  - A press made from an old block cache (a phone that just woke) was treated as stale by the other phone, which swapped in its own blocks. That made the press fail its record check and get dropped there, while the sender had counted it. The two phones then disagreed about whose turn it was and the points. Presses now go through as sent.
+  - Points from an old stamp could count Ethereum or Bitcoin blocks nobody waited for. Block counts now can't run ahead of the time that passed: at most one Ethereum block per 12 seconds and one Bitcoin block per minute since the press. Both phones work this out the same way.
+  - Before a press goes out, the phone now reads the blocks again if its cache is more than 20 seconds old (waiting at most 3 seconds).
+- **Scores come from the press history:** every game's totals are now worked out from its list of presses each time the app opens, the same way Verify does it. Wrong totals from before this version are put right on the first open.
+
 ## v0.0.33
 - **Solana part of the count, closer to what you see:** the Solana part had a gap too. A press's time was rounded down to the whole second, which could lose up to 2 points (2.5 Solana blocks a second), and it was taken before the second of proof of work, so that second counted against the waiting side. The time is now kept to the millisecond and taken right before the press goes out. What's left is the time the press takes to reach the other phone, and any difference between the two phones' clocks.
 
