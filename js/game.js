@@ -108,9 +108,11 @@ function liveStamp() {
   const s = stamp(); if (!s) return null;
   const ms = Date.now(), now = Math.floor(ms / 1000);
   const sol = s.sol && { ...s.sol, slot: s.sol.slot + Math.max(0, Math.floor((ms - tipAt.sol) / SLOT_MS)) };
-  const ahead = s.eth ? Math.max(0, Math.floor((now - s.eth.ts) / ETH_S)) : 0;
-  const eth = ahead ? { ...s.eth, n: s.eth.n + ahead, ts: s.eth.ts + ahead * ETH_S } : s.eth;
-  return { sol, eth, btc: s.btc, at: ms / 1000 };
+  // v0.0.32: Ethereum is no longer counted ahead by time. A reply carries the real latest Ethereum
+  // block from the cache, so counting a block the cache hadn't seen yet made the screen show one
+  // more point than the reply then gave (Ofir: "it says x ... I get/give x-1"). The screen now counts
+  // only blocks the cache has seen, the same as the points a reply sent now would give.
+  return { sol, eth: s.eth, btc: s.btc, at: ms / 1000 };
 }
 const shown = new Map(); // game -> highest count shown for the current send, so it never runs backwards
 function liveCount(g) {

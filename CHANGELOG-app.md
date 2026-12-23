@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.32
+- **Counter and points agree:** once the Ethereum clock was showing, the counter could say one more than the points the reply then gave. The counter was moving to the next Ethereum block by time, 12 seconds after the last one, before the app had actually read that block; a reply carries only blocks really read. The counter now counts only Ethereum blocks the app has read, the same way a reply does, so what you see is what's given. The clock fill still runs smoothly between blocks. Verify uses the same rule, so nothing there changes.
+
 ## v0.0.31
 - **Closed-app alerts taken out:** the alerts sent from the other player's browser while hiu.sh is closed (v0.0.29) are removed, since Google's push service refuses them and they can't work everywhere. Phones that set them up drop their push subscription and the saved addresses once. Alerts while hiu.sh is open stay as they were.
 
