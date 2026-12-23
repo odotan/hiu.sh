@@ -109,7 +109,7 @@ function liveStamp() {
   const sol = s.sol && { ...s.sol, slot: s.sol.slot + Math.max(0, Math.floor((ms - tipAt.sol) / SLOT_MS)) };
   const ahead = s.eth ? Math.max(0, Math.floor((now - s.eth.ts) / ETH_S)) : 0;
   const eth = ahead ? { ...s.eth, n: s.eth.n + ahead, ts: s.eth.ts + ahead * ETH_S } : s.eth;
-  return { sol, eth, btc: s.btc, at: now };
+  return { sol, eth, btc: s.btc, at: ms / 1000 };
 }
 const shown = new Map(); // game -> highest count shown for the current send, so it never runs backwards
 function liveCount(g) {
@@ -123,14 +123,17 @@ const stamp = () => (tips.sol || tips.eth || tips.btc) ? { sol: tips.sol || null
 
 // ---------- points ----------
 function points(a, b) { // a: the stamp when the clock started, b: the stamp now or of the response
-  const solPart = () => (a.sol && b.sol) ? Math.min(SOL_CAP, Math.max(0, b.sol.slot - a.sol.slot)) : 0;
-  if (!a.eth || !b.eth) return solPart(); // a chain that wasn't known yet counts nothing
+  // The Solana part is counted by time, one slot every 400 ms from the send (Ofir: Solana and
+  // Ethereum keep a steady pace, so time can stand in for them). Counting real slot numbers made the
+  // counter race ahead when the cached slot was a few seconds old, then sit still for minutes.
+  const solFor = t => Math.min(SOL_CAP, Math.max(0, Math.floor((t - a.at) * SOL_PER_S)));
+  if (!a.eth || !b.eth) return solFor(b.at); // a chain that wasn't known yet counts nothing
   // The Ethereum block a stamp cites can be some seconds old; blocks that came between it and the
   // send are skipped, so the Solana part always runs from the send until the next Ethereum block.
   const missed = Math.max(0, Math.floor((a.at - a.eth.ts) / ETH_S));
   const e0 = a.eth.n + missed, e0ts = a.eth.ts + missed * ETH_S;
-  if (b.eth.n <= e0) return solPart();
-  const p1 = Math.min(SOL_CAP, Math.max(0, Math.round((e0ts + ETH_S - a.at) * SOL_PER_S)));
+  const p1 = solFor(e0ts + ETH_S); // Solana slots until that next Ethereum block
+  if (b.eth.n <= e0) return Math.min(p1, solFor(b.at));
   if (!a.btc || !b.btc || b.btc.h <= a.btc.h) return p1 + (b.eth.n - e0);
   const first = btcTimes.get(a.btc.h + 1) ?? (a.btc.ts + 600);
   if (!btcTimes.has(a.btc.h + 1)) btcTime(a.btc.h + 1).then(t => t && paint());

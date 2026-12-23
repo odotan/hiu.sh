@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.16
+- **Counter no longer freezes after the Solana part:** the Solana part counted real Solana slot numbers, but the slot saved in the cache could be a few seconds old, so the counter raced to around 29 at once. When the first Ethereum block came, the count switched to an estimate that was lower, and the counter held its highest number until the estimate caught up, which could take minutes. The Solana part is now counted by time (one slot every 400 ms from your press, as Solana keeps a steady pace) and ends exactly where the Ethereum part begins, so after the first Ethereum block the counter goes up by one with every Ethereum block, every 12 seconds. It also moves smoothly, a slot at a time, instead of in jumps. Both phones need this version for their counts to agree.
+
 ## v0.0.15
 - **Updates itself:** while the app is open and in front, it checks every 5 seconds (and whenever you come back to it) whether hiu.sh has a newer version. If it does, a note says "Updating to v0.0.16…" and the page reloads on its own with the new version. It waits while a pop-up is open. It reads the version straight from the live page, so the version is still written in one place only.
 
