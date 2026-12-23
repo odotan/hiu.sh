@@ -177,6 +177,7 @@ function build(p) {
   const label = el('g', { class: 'label', transform: 'translate(0 -1) scale(1 .94)' }, cap);
   const name = el('text', { class: 'name' }, label);
   const pts = el('text', { class: 'pts', y: 18 }, label); // points while a game with them runs, filled in by js/game.js
+  const note = el('text', { class: 'note', y: -22 }, label); // a short note above the name ("gave 5", "got 22"), points stay shown
   // the plastic over it: dome shading, a soft highlight, the sheen and the rim
   el('path', { class: 'dome', d: PATH_CAP, fill: 'url(#dome)' }, cap);
   el('ellipse', { class: 'spec', cx: -S * .28, cy: -S * .42, rx: S * .34, ry: S * .17, fill: 'url(#spec)', transform: 'rotate(-18)' }, cap);
@@ -187,7 +188,7 @@ function build(p) {
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .32, 'stroke-width': 14, transform: 'translate(0 6)' }, ins);
   el('path', { d: PATH_IN, fill: 'none', stroke: '#000', 'stroke-opacity': .45, 'stroke-width': 5, transform: 'translate(0 2.5)' }, ins);
   p.g = g; p.glow = glow;
-  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn, pts, name, label, sweep };
+  p.el = { cap, fade: [sh1, sh2, side], ins, faceOn, pts, name, label, sweep, note };
   showLabel(p);
   p.v = { x: 0, y: 0, ty: -4, s: 1, on: 0, glow: 0 };
   p.anim = {};
@@ -278,10 +279,10 @@ window.HIUSH_GRID = {
     if (on) waiting.add(p); else { waiting.delete(p); p.pulse = 0; draw(p); }
     if (waiting.size && !pulseTimer) pulseTimer = setInterval(pulse, 50);
   },
-  setNote(p, text) { // a short note in place of the name or emoji, or null to show it again
+  setNote(p, text) { // a short note on its own line above the name, or null to clear it; name and points stay
     if ((p.note || null) === (text || null) || !p.el) return;
     p.note = text || null;
-    if (p.note) { p.el.name.textContent = p.note; p.el.name.classList.remove('emo'); } else showLabel(p);
+    p.el.note.textContent = p.note || '';
   },
   setCounter(p, v) { setCounter(p, v); },
   setSweep(p, t0, ms) { setSweep(p, t0, ms); },

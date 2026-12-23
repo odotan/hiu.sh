@@ -186,7 +186,7 @@ function sendHiu(g) {
 }
 // What the relays said about each HiU sent, so the phone can tell you whether it got out.
 const outbox = new Map(); let lastSend = null, lastCredit = null;
-const flash = new Map(); // pub -> {text, until}: a short note on a person's button, in its points line ("gave 5", "got 22")
+const flash = new Map(); // pub -> {text, until}: a short note on a person's button, above the name ("gave 5", "got 22")
 const note = (p, text, ms = 3000) => { if (p && p.pub) flash.set(p.pub, { text, until: Date.now() + ms }); };
 function onOk(id, url, ok, msg) {
   const t = outbox.get(id); if (!t) return;
@@ -242,9 +242,8 @@ function syncHexes() {
     const live = on && g.anchor && stamp() ? liveCount(g) : null;
     const f = flash.get(p.pub);
     if (f && f.until < Date.now()) flash.delete(p.pub);
-    grid.setNote(p, null);
-    if (f && f.until >= Date.now()) { grid.setCounter(p, null); grid.setLabel(p, f.text); } // "gave 21" on the button, in the points line, for 3 s
-    else if (live !== null || on) grid.setCounter(p, live || 0); // the rolling number drums
+    grid.setNote(p, f && f.until >= Date.now() ? f.text : null); // "gave 21" on its own line above the name for 3 s; the points stay
+    if (live !== null || on) grid.setCounter(p, live || 0); // the rolling number drums
     else { grid.setCounter(p, null); grid.setLabel(p, mine ? mine + ' pts' : ''); }
     // the 12-second clock sweep while Ethereum blocks are counted, started at the latest block
     const ls = on && g && g.anchor ? liveStamp() : null;

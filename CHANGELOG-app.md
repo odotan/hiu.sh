@@ -2,6 +2,9 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.24
+- **Notes no longer hide your points:** "gave 5", "got 22" and the other short notes now show on their own small line above the name for 3 seconds. The name and the points (or the rolling counter) stay on the button the whole time.
+
 ## v0.0.23
 - **"gave 5" without the plus:** the note on the button when you press now reads "gave 5", matching "got 22".
 
