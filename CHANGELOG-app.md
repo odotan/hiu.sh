@@ -2,6 +2,13 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.7
+A clean grid, and Bitcoin blocks that load.
+
+- **Only you to start:** the made-up sample people are gone. The grid starts with just your hexagon, and you add players with Add (scan their code or paste their address). On the first open of this version, the people and games from earlier tests are cleared once, and HiUs sent before then are ignored.
+- **Bitcoin blocks:** a tap could wait forever on "Still getting the latest blocks" when the phone couldn't load the latest Bitcoin block from mempool.space. It now falls back to blockstream.info, and until each chain's first block has loaded it asks again every 3 seconds instead of every 30.
+- **Wording:** the message now says "waiting for Bitcoin" (or Solana, or Ethereum) instead of "waiting on".
+
 ## v0.0.6
 Pop-ups zoom into the grid.
 

@@ -14,13 +14,6 @@ const HOLD_MS = 380, MOVE_PX = 8, MIN_K = 0.3, MAX_K = 2.5;
 const NS = 'http://www.w3.org/2000/svg';
 const KEY = 'hiush.grid.v1';
 
-// Sample people (made up). Hues are the colour of each button's light.
-const PEOPLE = [
-  ['Maya',38],['Noah',200],['Lia',330],['Daniel',140],['Emma',270],['Adam',12],
-  ['Sara',188],['Leo',85],['Ruth',300],['Ben',50],['Zoe',225],['Tom',160],
-  ['Nina',350],['Eli',110],['Ava',255],['Omer',25],['Dana',175],['Yoni',65],
-  ['Mia',315],['Gal',205],['Ella',0],['Ari',130],['Tali',285],['Ido',45]
-];
 
 const $ = id => document.getElementById(id);
 const svg = $('board'), world = $('world'), defs = $('defs');
@@ -95,11 +88,18 @@ function paint(id, h, sat) { // gradients for one light colour
 // Real people you added by their hiu.sh address are kept in their own list.
 const PEOPLE_KEY = 'hiush.people.v1';
 let added = [];
-try { added = JSON.parse(localStorage.getItem(PEOPLE_KEY) || '[]').filter(q => q && q.pub); } catch (e) {}
+try {
+  // v0.0.7 (Ofir): start again from an empty grid with only you; people come from Add. Done once.
+  if (!localStorage.getItem('hiush.fresh.v7')) {
+    ['hiush.people.v1', 'hiush.games.v1', KEY].forEach(k => localStorage.removeItem(k));
+    localStorage.setItem('hiush.fresh.v7', '1');
+    localStorage.setItem('hiush.since', String(Math.floor(Date.now() / 1000))); // older HiUs on the relays stay ignored
+  }
+  added = JSON.parse(localStorage.getItem(PEOPLE_KEY) || '[]').filter(q => q && q.pub);
+} catch (e) {}
 const hueOf = pub => parseInt(pub.slice(0, 6), 16) % 360;
 const people = [{ id: 'me', name: 'You', h: 45, sat: 35, me: true }]
-  .concat(added.map(q => ({ id: 'k' + q.pub.slice(0, 16), name: q.name, pub: q.pub, h: hueOf(q.pub), sat: 100 })))
-  .concat(PEOPLE.map(([name, h], i) => ({ id: 'p' + i, name, h, sat: 100, sample: true })));
+  .concat(added.map(q => ({ id: 'k' + q.pub.slice(0, 16), name: q.name, pub: q.pub, h: hueOf(q.pub), sat: 100 })));
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
 const at = new Map();   // "row,col" -> person

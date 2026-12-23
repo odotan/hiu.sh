@@ -27,6 +27,7 @@ import decodeQR from '@paulmillr/qr/decode.js';
 
 const $ = id => document.getElementById(id);
 const GAMES_KEY = 'hiush.games.v1', SEEN_KEY = 'hiush.seen.v1';
+let SINCE = 0; try { SINCE = +localStorage.getItem('hiush.since') || 0; } catch (e) {} // HiUs from before the v0.0.7 fresh start are ignored
 const EXPIRY_S = 30 * 3600;          // every HiU leaves the relays after 30 hours at most
 const END_BLOCKS = 150, SOL_PER_S = 5, SOL_CAP = 60, ETH_S = 12, SLACK = 1;
 const grid = window.HIUSH_GRID;
@@ -49,18 +50,28 @@ async function getEth() {
   }
   throw new Error('ethereum');
 }
+// Bitcoin from mempool.space, or from blockstream.info if that one doesn't answer (same API).
+const BTC_APIS = ['https://mempool.space/api', 'https://blockstream.info/api'];
 async function getBtc() {
-  const b = (await (await fetch('https://mempool.space/api/blocks')).json())[0];
-  return { h: b.height, hash: b.id, ts: b.timestamp };
+  for (const u of BTC_APIS) {
+    try {
+      const r = await fetch(u + '/blocks'); if (!r.ok) continue;
+      const b = (await r.json())[0];
+      if (b && b.height) return { h: b.height, hash: b.id, ts: b.timestamp };
+    } catch (e) {}
+  }
+  throw new Error('bitcoin');
 }
 const btcTimes = new Map(); // height -> time, for the first Bitcoin block after a stamp
 async function btcTime(h) {
   if (btcTimes.has(h)) return btcTimes.get(h);
-  try {
-    const list = await (await fetch('https://mempool.space/api/blocks/' + h)).json();
-    const b = list.find(x => x.height === h);
-    if (b) { btcTimes.set(h, b.timestamp); return b.timestamp; }
-  } catch (e) {}
+  for (const u of BTC_APIS) {
+    try {
+      const list = await (await fetch(u + '/blocks/' + h)).json();
+      const b = list.find(x => x.height === h);
+      if (b) { btcTimes.set(h, b.timestamp); return b.timestamp; }
+    } catch (e) {}
+  }
   return null;
 }
 let polling = 0;
@@ -74,7 +85,8 @@ async function poll(name, fn) {
 }
 function startPolling() {
   if (polling) return; polling = 1;
-  const loop = (name, fn, ms) => { const go = async () => { if (!document.hidden) await poll(name, fn); setTimeout(go, ms); }; go(); };
+  // until a chain's first block has loaded, ask again every 3 seconds
+  const loop = (name, fn, ms) => { const go = async () => { if (!document.hidden) await poll(name, fn); setTimeout(go, tips[name] ? ms : 3000); }; go(); };
   loop('sol', getSol, 2000); loop('eth', getEth, 4000); loop('btc', getBtc, 30000);
 }
 const stamp = () => (tips.sol && tips.eth && tips.btc) ? { sol: tips.sol, eth: tips.eth, btc: tips.btc, at: Math.floor(Date.now() / 1000) } : null;
@@ -106,7 +118,7 @@ const nameOf = pub => pub === me.pub ? 'You' : (personOf(pub) ? personOf(pub).na
 let me = null, relays = null, relayCount = [0, N.RELAYS.length], dropped = 0, current = null, unseen = 0;
 
 function sendHiu(g) {
-  const s = stamp(); if (!s) return 'Still getting the latest blocks (waiting on ' + ['sol', 'eth', 'btc'].filter(k => !tips[k]).map(k => ({ sol: 'Solana', eth: 'Ethereum', btc: 'Bitcoin' })[k]).join(', ') + '). Try again in a moment.';
+  const s = stamp(); if (!s) return 'Still getting the latest blocks (waiting for ' + ['sol', 'eth', 'btc'].filter(k => !tips[k]).map(k => ({ sol: 'Solana', eth: 'Ethereum', btc: 'Bitcoin' })[k]).join(', ') + '). Try again in a moment.';
   if (ended(g)) { g.holder = null; g.anchor = null; }
   let credit = null;
   if (g.holder && g.holder !== me.pub) {
@@ -183,6 +195,7 @@ function receive(w) {
   relays.publish(N.deletion(w.id, me.priv)); // delivered: the relays can let it go
   if (!d || d.app !== 'hiu.sh' || d.type !== 'hiu' || !Array.isArray(d.group) || !d.stamp || !d.stamp.eth) { saveGames(); return; }
   if (m.expires && m.expires < now) { saveGames(); return; }
+  if (m.at < SINCE) { saveGames(); return; }
   if (!d.group.includes(m.from) || !d.group.includes(me.pub) || !d.group.every(N.validPub)) { saveGames(); return; }
   // freshness check
   const ref = now - m.at < 60 ? tips.eth.n : tips.eth.n - Math.floor((now - m.at) / ETH_S);
@@ -365,7 +378,7 @@ $('addGo').onclick = () => {
 function start() {
   me = window.HIUSH_KEY;
   relays = N.pool(receive, (n, all) => { relayCount = [n, all]; paint(); }, me.priv, onOk);
-  relays.subscribe(() => ({ kinds: [1059], '#p': [me.pub], since: Math.floor(Date.now() / 1000) - 2 * 86400 }));
+  relays.subscribe(() => ({ kinds: [1059], '#p': [me.pub], since: Math.max(SINCE - 120, Math.floor(Date.now() / 1000) - 2 * 86400) }));
   startPolling();
   paint();
   setInterval(paint, 1000);
