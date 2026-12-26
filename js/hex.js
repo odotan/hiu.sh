@@ -462,8 +462,9 @@ function saveView() {
 }
 window.HIUSH_SAVE_VIEW = saveView;
 function centreView() {
-  k = Math.max(MIN_K, Math.min(1, innerWidth / (W * 6.2), innerHeight / (ROW * 7.2)));
-  tx = innerWidth / 2; ty = innerHeight / 2 + 20; apply();
+  const small = window.HIUSH_MODE === 'in'; // inside another page there is little room: closer, and clear of the buttons below
+  k = Math.max(MIN_K, Math.min(1, innerWidth / (W * (small ? 3.6 : 6.2)), innerHeight / (ROW * (small ? 4.6 : 7.2))));
+  tx = innerWidth / 2; ty = innerHeight / 2 + (small ? -20 : 20); apply();
 }
 centreView();
 function zoomAt(x, y, nk) {

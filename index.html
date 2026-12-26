@@ -25,8 +25,25 @@
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 <script>
   // Version: PAGE_VERSION is the only place it is written.
-  window.PAGE_VERSION = 'v0.0.37';
+  window.PAGE_VERSION = 'v0.0.38';
   document.title = 'hiu.sh (' + window.PAGE_VERSION + ')';
+  // The pages that may show the game in a frame, at hiu.sh/?in (js/doors.js). In any other frame ?in shows only a link.
+  window.HIUSH_SITES = ['https://aftpeople.net'];
+  window.HIUSH_MODE = /[?&]door\b/.test(location.search) ? 'door' : /[?&]in\b/.test(location.search) && window !== top ? 'in' : '';
+  if (HIUSH_MODE === 'in') {
+    // the page around the frame, from the browser. Where only the referrer says it (Firefox), a reload of the frame names hiu.sh
+    // itself, so the first answer is kept for that case only. An empty referrer counts as an unknown page (v0.0.38 review:
+    // a page that hides its referrer must not pass as aftpeople.net by reusing an answer kept earlier in the same tab).
+    var around = location.ancestorOrigins && location.ancestorOrigins.length ? location.ancestorOrigins[location.ancestorOrigins.length - 1] : '';
+    var ref = ''; try { ref = new URL(document.referrer).origin; } catch (e) {}
+    if (!around && ref && ref !== location.origin) around = ref;
+    try { if (around) sessionStorage.setItem('hiush.around', around); else if (ref === location.origin && !location.ancestorOrigins) around = sessionStorage.getItem('hiush.around') || ''; } catch (e) {}
+    window.HIUSH_SITE = window.parent === top && HIUSH_SITES.indexOf(around) >= 0 ? around : '';
+  }
+  // Without a player there is nothing to play with yet: the frame shows only its button.
+  window.HIUSH_PLAYER = HIUSH_MODE !== 'in';
+  try { if (HIUSH_MODE === 'in' && HIUSH_SITE) window.HIUSH_PLAYER = !!localStorage.getItem('hiush.key.v1'); } catch (e) {}
+  if (HIUSH_MODE) document.documentElement.className = HIUSH_MODE + (HIUSH_PLAYER ? '' : ' new');
   // Every file of the app is loaded with the version in its address, so a phone never keeps running
   // an old saved copy after an update.
   window.PAGE_Q = '?v=' + window.PAGE_VERSION.slice(1);
@@ -50,6 +67,7 @@
   <button id="alerts" type="button">Alerts off</button>
   <button id="verifyBtn" type="button">Verify</button>
   <a id="explorer" class="btn" href="explorer.html">Explorer</a>
+  <button id="leave" type="button" hidden>Leave</button>
   <button id="play" class="main" type="button" hidden>Play</button>
 </nav>
 <svg id="board" aria-label="Hex grid of people">
@@ -62,6 +80,16 @@
   </g>
 </svg>
 <p id="hint">Tap a person to send a HiU · Hold to move · Pinch or scroll to zoom</p>
+<div id="doorIn" hidden>
+  <button id="doorOpen" class="main" type="button">Play for real, right here</button>
+  <p id="doorNote" class="small" role="status">hiu.sh opens and asks if it’s you.</p>
+</div>
+<p id="doorOut" hidden><a href="https://hiu.sh/" target="_blank" rel="noopener">Play at hiu.sh</a></p>
+<main id="doorWin" hidden>
+  <h2 id="doorTitle">One moment</h2>
+  <p id="doorMore"></p>
+  <div class="row"><button id="doorYes" class="main" type="button" hidden>Yes, play there too</button><button id="doorNo" type="button" hidden>Not now</button></div>
+</main>
 <div id="sheet" class="sheet" hidden>
   <section role="dialog" aria-modal="true" aria-labelledby="k-title">
     <button id="k-close" class="x" type="button" aria-label="Close">×</button>
@@ -140,8 +168,12 @@
 <script>
   (function () {
     var q = window.PAGE_Q, w = function (h) { document.write(h); };
-    ['js/hex.js', 'dictionaries/adjectives.js', 'dictionaries/nouns.js', 'dictionaries/places-and-times.js', 'dictionaries/story.js',
-     'dictionaries/endings.js', 'dictionaries/grammar.js', 'dictionaries/rhymes.js', 'js/poem.js', 'js/update.js']
+    if (HIUSH_MODE === 'in' && !HIUSH_SITE) { document.getElementById('doorOut').hidden = false; return; }
+    if (HIUSH_MODE) w('<script src="js/doors.js' + q + '"><\/script>');
+    if (!HIUSH_PLAYER) return;
+    var door = HIUSH_MODE === 'door'; // the window that asks needs only the key, never a second running game
+    (door ? [] : ['js/hex.js', 'js/update.js']).concat(['dictionaries/adjectives.js', 'dictionaries/nouns.js', 'dictionaries/places-and-times.js', 'dictionaries/story.js',
+     'dictionaries/endings.js', 'dictionaries/grammar.js', 'dictionaries/rhymes.js', 'js/poem.js'])
       .forEach(function (f) { w('<script src="' + f + q + '"><\/script>'); });
     // The outside libraries are unmodified files whose folder names hold their own versions.
     var imports = {
@@ -168,7 +200,7 @@
     // The app's own modules, also with the version, including the ones they import from each other.
     ['js/nostr.js', 'js/work.js', 'js/ots.js', 'js/checkpoint.js', 'js/key.js', 'js/game.js', 'js/pop.js'].forEach(function (f) { imports['./' + f] = './' + f + q; });
     w('<script type="importmap">' + JSON.stringify({ imports: imports }) + '<\/script>');
-    ['js/key.js', 'js/game.js', 'js/pop.js'].forEach(function (f) { w('<script type="module" src="./' + f + q + '"><\/script>'); });
+    (door ? ['js/key.js'] : ['js/key.js', 'js/game.js', 'js/pop.js']).forEach(function (f) { w('<script type="module" src="./' + f + q + '"><\/script>'); });
   })();
 </script>
 <div id="toast" role="status" aria-live="polite"></div>

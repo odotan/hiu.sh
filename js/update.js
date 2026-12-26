@@ -4,8 +4,9 @@
    the only place the version is written. It waits while a pop-up is open. */
 (function () {
   var running = window.PAGE_VERSION, busy = false, found = null;
+  function inside(mark) { return window.HIUSH_MODE === 'in' ? mark + 'in' : ''; } // the game in a frame stays that way (js/doors.js)
   // a fresh load after an update arrives as ?v=...; tidy the address bar back to plain hiu.sh
-  if (/[?&]v=/.test(location.search)) history.replaceState(null, '', location.pathname + location.hash);
+  if (/[?&]v=/.test(location.search)) history.replaceState(null, '', location.pathname + inside('?') + location.hash);
   function popupOpen() {
     var s = document.querySelectorAll('.sheet');
     for (var i = 0; i < s.length; i++) if (!s[i].hidden) return true;
@@ -16,7 +17,7 @@
     if (window.HIUSH_SAVE_VIEW) window.HIUSH_SAVE_VIEW(); // keep the exact view across the reload
     var t = document.getElementById('toast');
     if (t) { t.textContent = 'Updating to ' + found + '…'; t.classList.add('show'); }
-    setTimeout(function () { location.replace(location.pathname + '?v=' + encodeURIComponent(found.slice(1)) + location.hash); }, 600);
+    setTimeout(function () { location.replace(location.pathname + '?v=' + encodeURIComponent(found.slice(1)) + inside('&') + location.hash); }, 600);
   }
   function check() {
     if (busy || document.hidden) return;

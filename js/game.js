@@ -351,7 +351,7 @@ function resendMoves() {
   for (const g of Object.values(games)) if (g.holder === me.pub && !ended(g) && Array.isArray(g.last)) g.last.forEach(w => relays.publish(w));
 }
 // Reset (bottom bar) clears who is waiting in every game, so no game can stay stuck; scores stay.
-window.HIUSH_RESET_GAMES = () => { for (const g of Object.values(games)) { g.holder = null; g.anchor = null; g.last = null; if (g.moves) g.moves.push({ reset: true }); } flash.clear(); saveGames(); paint(); };
+window.HIUSH_RESET_GAMES = () => { for (const g of Object.values(games)) { g.holder = null; g.anchor = null; g.last = null; if (g.moves) { const mv = { reset: true, at: nowAt(), turn: g.turn }; g.moves.push(mv); mirror({ group: g.members, mv }); } } flash.clear(); saveGames(); paint(); };
 let hiddenAt = 0;
 function wakeUp() { // the phone came back: reconnect to the relays (asks them again for missed moves) and resend
   if (!relays) return;
@@ -360,9 +360,60 @@ function wakeUp() { // the phone came back: reconnect to the relays (asks them a
 document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else if (Date.now() - hiddenAt > 3000) wakeUp(); });
 window.addEventListener('online', () => wakeUp());
 window.addEventListener('pageshow', e => { if (e.persisted) wakeUp(); });
+// ---------- two doors ----------
+// The same player can play at hiu.sh and inside another page (js/doors.js), and each keeps its own
+// copy of the games. So each move, sent or received, and each person added also goes to the player's
+// own address, sealed like any other HiU, and the other place puts it in its history. Whose turn it is
+// and the points are then worked out from that history, so both places come to the same answer.
+// Only players who opened a second place send these.
+const MIRROR_S = 14 * 86400; // how long the relays keep them: a place not opened for longer needs the button again
+const twoDoors = () => { try { return localStorage.getItem('hiush.doors') === '1'; } catch (e) { return false; } };
+function mirror(what) {
+  if (!twoDoors() || !relays) return;
+  relays.publish(N.wrap({ app: 'hiu.sh', v: 2, type: 'mine', ...what }, me.priv, me.pub, Math.floor(Date.now() / 1000) + MIRROR_S));
+}
+const OPEN_KEY = 'hiush.open';
+const opened = (() => { try { return +localStorage.getItem(OPEN_KEY) || 0; } catch (e) { return 0; } })();
+const markOpen = () => { if (twoDoors() && relayCount[0]) try { localStorage.setItem(OPEN_KEY, String(Math.floor(Date.now() / 1000))); } catch (e) {} };
+// ask the relays from an hour before this place was last open, at most 14 days back
+function lastOpen() { const t = Math.floor(Date.now() / 1000); return twoDoors() && opened ? Math.max(opened - 3600, t - MIRROR_S) : t; }
+function fromMyself(w) { // true if it was a copy from the player's other place
+  if (!twoDoors()) return false;
+  let m; try { m = N.unwrap(w, me.priv); } catch (e) { return false; }
+  const d = m.data;
+  if (m.from !== me.pub || !d || d.app !== 'hiu.sh' || d.type !== 'mine') return false;
+  seen.push(w.id);
+  if (d.person && N.validPub(d.person.pub) && d.person.pub !== me.pub) grid.addPerson(d.person.pub, String(d.person.name || 'friend').slice(0, 12));
+  if (d.mv && Array.isArray(d.group) && d.group.includes(me.pub) && d.group.every(N.validPub)) takeMove(d.group, d.mv);
+  saveGames(); paint();
+  return true;
+}
+// A place that closed right after a move may not have got its copy out, so the last two are sent again on opening.
+function mirrorLast() {
+  const since = Date.now() / 1000 - 2 * 86400;
+  for (const g of Object.values(games)) for (const mv of (g.moves || []).slice(-2)) if (((mv.stamp && mv.stamp.at) || mv.at || 0) > since) mirror({ group: g.members, mv });
+}
+const orderOf = m => [m.turn | 0, m.reset ? 1 : 0, m.reset ? m.at || 0 : (m.stamp && m.stamp.at) || 0];
+const after = (a, b) => { const x = orderOf(a), y = orderOf(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return true; };
+function takeMove(members, mv) {
+  const g = gameFor(members), moves = g.moves || (g.moves = []);
+  if (mv.reset) { if (moves.some(x => x.reset && x.at === mv.at)) return; }
+  else {
+    if (!mv.rec || !mv.stamp || !g.members.includes(mv.from) || !W.check(mv.rec).ok) return;
+    if (moves.some(x => x.rec && x.rec.id === mv.rec.id)) return; // this place has it already
+    for (const pub of g.members) if (pub !== me.pub && !personOf(pub)) grid.addPerson(pub, 'new ' + N.npub(pub).slice(5, 9));
+  }
+  let i = moves.length; while (i && !after(mv, moves[i - 1])) i--; // moves can arrive in any order
+  moves.splice(i, 0, mv); if (moves.length > 400) moves.splice(0, moves.length - 400);
+  g.scores = creditsOf(g);
+  if (i !== moves.length - 1) return; // an older move: the turn stays as it is
+  if (mv.reset) { g.holder = null; g.anchor = null; g.last = null; return; }
+  g.holder = mv.from; g.anchor = mv.stamp; g.turn = Math.max(g.turn, mv.turn | 0); g.lastId = mv.rec.id;
+  g.last = mv.from === me.pub ? [] : null; // the place that sent it sends it again if it has to
+}
 const waiting = [];
 function receive(w) {
-  if (seen.includes(w.id) || !me) return;
+  if (seen.includes(w.id) || !me || fromMyself(w)) return;
   if (!tips.eth) { if (!waiting.some(x => x.id === w.id)) { let ours = false; try { const m0 = N.unwrap(w, me.priv); ours = !!(m0.data && m0.data.app === 'hiu.sh'); } catch (e) {} if (!ours) return; waiting.push(w); toast('A HiU arrived. Checking it as soon as the latest Ethereum block loads.'); } return; } // check freshness once blocks are known
   let m;
   try { m = N.unwrap(w, me.priv); } catch (e) { return; }
@@ -575,6 +626,7 @@ $('addGo').onclick = () => {
   if (pub === me.pub) { $('addMsg').textContent = 'That\u2019s your own address.'; return; }
   const name = $('addName').value.trim().slice(0, 12) || 'friend';
   const p = grid.addPerson(pub, name);
+  if (p) mirror({ person: { pub, name: p.name } });
   if (!p) { $('addMsg').textContent = 'The grid is full.'; return; }
   closeAdd();
   paint();
@@ -586,16 +638,16 @@ function start() {
   me = window.HIUSH_KEY;
   rescore(); // totals from the press history (v0.0.34)
   relays = N.pool(ev => ev.kind === N.PRESS_KIND ? heard(ev) : ev.kind === N.CHECK_KIND ? heardCheckpoint(ev) : receive(ev), (n, all) => { relayCount = [n, all]; paint(); }, me.priv, onOk);
-  relays.subscribe(() => [{ kinds: [1059], '#p': [me.pub], since: Math.max(SINCE - 120, Math.floor(Date.now() / 1000) - 2 * 86400) },
+  relays.subscribe(() => [{ kinds: [1059], '#p': [me.pub], since: Math.min(Math.max(SINCE - 120, Math.floor(Date.now() / 1000) - 2 * 86400), lastOpen()) },
     { kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 3600, limit: 500 }, // presses heard on the network
     { kinds: [N.CHECK_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 2 * 86400, limit: 1000 }, // checkpoints
     ...(lookFor.size ? [{ ids: [...lookFor] }] : [])]); // public records being looked up by Verify my points
-  setupWork(); setupAlerts();
+  setupWork(); setupAlerts(); mirrorLast();
   startPolling();
   setTimeout(() => setInterval(() => { if (!document.hidden) volunteer(); }, 10000), 20000); // after the relays have answered
   paint();
   setInterval(paint, 1000);
-  setInterval(() => { if (!document.hidden) resendMoves(); }, 30000);
+  setInterval(() => { if (!document.hidden) { resendMoves(); markOpen(); } }, 30000);
   let lastBeat = Date.now(); // a frozen timer means the phone slept, even if no visibility event came
   setInterval(() => { const n = Date.now(); if (n - lastBeat > 15000 && !document.hidden) wakeUp(); lastBeat = n; }, 2000);
   setInterval(() => { if (me) syncHexes(); }, 200); // the counter on your hexagon moves with each Solana slot
@@ -608,7 +660,7 @@ function start() {
 // record on the relays. Points from before the history started can't be checked.
 const lookFor = new Set(), foundOnRelays = new Set();
 function addMove(g, mv) {
-  (g.moves || (g.moves = [])).push(mv); if (g.moves.length > 400) g.moves.splice(0, g.moves.length - 400);
+  (g.moves || (g.moves = [])).push(mv); mirror({ group: g.members, mv }); if (g.moves.length > 400) g.moves.splice(0, g.moves.length - 400);
   // Every press, yours and the ones you get, is stamped free with OpenTimestamps (v0.0.36). The
   // proof is kept with the press and finished later by Verify, once Bitcoin has it.
   if (mv.rec && mv.rec.id) C.stampId(mv.rec.id).then(p => { if (p) { mv.ots = p; saveGames(); } }).catch(() => {});

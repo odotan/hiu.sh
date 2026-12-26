@@ -2,6 +2,12 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.38
+- **Play from aftpeople.net too:** the hiu.sh card on aftpeople.net now shows the real game, the same code as hiu.sh, in a frame (Ofir: "I wanted to work through hiu.sh or through the aftpeople.net. Interface to it."). The first time, it shows one button. It opens a hiu.sh window that asks "Play as you on aftpeople.net too?", and only a press on Yes hands your player and games to the frame. From then on, each move also goes to your own address, sealed like any press, so both places show the same people, turn and points.
+- **The key stays on hiu.sh:** it goes from hiu.sh's window to hiu.sh's frame only, and both ends check the other's origin, its window and a one-time number. aftpeople.net, the page around the frame, can't read it. Only https://aftpeople.net may show the game. Anywhere else, the frame shows a plain "Play at hiu.sh" link.
+- **Tightened in review before release:** an empty referrer no longer counts as aftpeople.net in browsers that don't name the page around a frame (Firefox), so another page can't pass as aftpeople.net. The asking window gets a new name each time, so a window another page named can't be reused. It also refuses to work inside any frame.
+- Limits, from the browsers: each browser needs the button once. Safari forgets a frame's storage when it quits, so on an iPhone the button can come back; pressing it again restores everything.
+
 ## v0.0.37
 - **Memory step, quick to check:** before the "hiu" search, each press now fills a 4 MB table, every entry the hash of the one before it and of an earlier entry that one points to, so it has to be built in order and kept whole. The table's Merkle root goes into the press, so the search hashes it too. After the search, 6 entries are picked from the press's own hash and sent with their Merkle paths (about 14 KB), so anyone checks it in about 330 hashes, a few milliseconds, instead of rebuilding the table. A table built for another press, or with parts skipped, fails. This is the Merkle tree proof idea (MTP, 2016) kept small. Like MTP it can be shortcut by trading time for memory, so it adds a wait and a memory cost without guaranteeing one.
 - **Same wait as before:** the memory step takes about a quarter of a second on a current computer, so the "hiu" search goes from level 2 to level 1.5, and the two together stay at about a second. The Work button and Verify include the memory step's time.
