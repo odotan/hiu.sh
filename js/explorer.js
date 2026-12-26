@@ -48,7 +48,7 @@ function onEvent(ev) {
   if (!id) return;
   if (presses.has(id)) { if (presses.get(id).ev !== ev.id) dupes++; return; }
   if (!c.ok) bad++;
-  presses.set(id, { id, r, at: ev.created_at, ok: c.ok, reason: c.reason, fresh: !firstPaint, ev: ev.id });
+  presses.set(id, { id, r, at: ev.created_at, ok: c.ok, mem: !!c.mem, reason: c.reason, fresh: !firstPaint, ev: ev.id });
   schedule();
 }
 let timer = 0;
@@ -99,7 +99,7 @@ function show(id) {
   const linked = [...presses.values()].filter(q => q.r.prev === id).map(q => `<a href="#" data-go="${q.id}"><code>${short(q.id)}</code></a>`).join(', ') || 'none yet';
   d.innerHTML = `<button type="button" id="close">Close</button>
     <div class="row"><code>${p.id}</code></div>
-    <div class="row">${p.ok ? 'Proof of work checked: the ID is the hash of this record and starts with hiu' + ((+r.lvl || 0) ? ', with level ' + r.lvl + ' extra work' : '') + '.' : 'Failed the check: ' + p.reason + '.'}</div>
+    <div class="row">${p.ok ? 'Proof of work checked: the ID is the hash of this record and starts with hiu' + ((+r.lvl || 0) ? ', with level ' + r.lvl + ' work' : '') + (p.mem ? ', and its 4 MB memory step holds' : ', from before the memory step (v0.0.37)') + '.' : 'Failed the check: ' + p.reason + '.'}</div>
     <div class="row">Heard ${timeOf(p.at)} · Solana ${r.sol ? r.sol.slot.toLocaleString() : '-'} · Ethereum ${r.eth ? r.eth.n.toLocaleString() : '-'} · Bitcoin ${r.btc ? r.btc.h.toLocaleString() : '-'}</div>
     <div class="row">Last press its phone heard: ${prev}</div>
     <div class="row">Presses that heard this one: ${linked}</div>`;

@@ -2,6 +2,11 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.37
+- **Memory step, quick to check:** before the "hiu" search, each press now fills a 4 MB table, every entry the hash of the one before it and of an earlier entry that one points to, so it has to be built in order and kept whole. The table's Merkle root goes into the press, so the search hashes it too. After the search, 6 entries are picked from the press's own hash and sent with their Merkle paths (about 14 KB), so anyone checks it in about 330 hashes, a few milliseconds, instead of rebuilding the table. A table built for another press, or with parts skipped, fails. This is the Merkle tree proof idea (MTP, 2016) kept small. Like MTP it can be shortcut by trading time for memory, so it adds a wait and a memory cost without guaranteeing one.
+- **Same wait as before:** the memory step takes about a quarter of a second on a current computer, so the "hiu" search goes from level 2 to level 1.5, and the two together stay at about a second. The Work button and Verify include the memory step's time.
+- Presses from before this version are still accepted. The explorer says for each press whether it has the memory step.
+
 ## v0.0.36
 - **Checkpoints every 1,000 Solana blocks:** about a minute after each 1,000 Solana blocks (about 7 minutes) that had presses, an open hiu.sh app posts a public checkpoint: the IDs of the presses it heard in those blocks, their Merkle root, the root of the checkpoint before it, and the latest Solana block. No one is in charge: whichever app gets there first posts it, after a random wait, and only if nobody has yet. It costs nothing. Posting the root as a Solana memo too would cost about $0.0003 each and needs a funded wallet, so that part waits.
 - **Free OpenTimestamps stamps:** every press, yours and the ones you get, and every checkpoint root is stamped with OpenTimestamps, which puts it into Bitcoin within a few hours at no cost. The proofs are standard .ots files, so they can also be checked on opentimestamps.org.
