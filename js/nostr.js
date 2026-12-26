@@ -95,6 +95,12 @@ export const PRESS_KIND = 2027;
 export function pressEvent(rec, expiresAt) {
   return sign({ created_at: now(), kind: PRESS_KIND, tags: [['t', 'hiush'], ['expiration', String(expiresAt)]], content: JSON.stringify(rec) }, rand(32));
 }
+// A checkpoint of the presses heard over 1,000 Solana blocks (js/checkpoint.js), also signed by a
+// one-time key. The w tag names its window, so a checkpoint for a window can be looked up.
+export const CHECK_KIND = 2028;
+export function checkpointEvent(c, expiresAt) {
+  return sign({ created_at: now(), kind: CHECK_KIND, tags: [['t', 'hiush'], ['w', String(c.w)], ['expiration', String(expiresAt)]], content: JSON.stringify(c) }, rand(32));
+}
 export function wrap(data, priv, toPub, expiresAt) {
   const me = hex(schnorr.getPublicKey(priv));
   const rumor = { pubkey: me, created_at: now(), kind: DATA_KIND, tags: [['p', toPub]], content: JSON.stringify(data) };

@@ -7,6 +7,7 @@
    the IDs heard in it. The records carry no player keys: who plays whom stays sealed. */
 import * as N from './nostr.js';
 import * as W from './work.js';
+import * as C from './checkpoint.js';
 
 const $ = id => document.getElementById(id);
 const WINDOW_BLOCKS = 150, WINDOW_S = WINDOW_BLOCKS * 600;
@@ -21,7 +22,26 @@ async function getTip() {
 const short = id => id.slice(0, 10) + '…';
 const timeOf = s => new Date(s * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
+// Checkpoints (v0.0.36): every 1,000 Solana blocks an open app posts the presses it heard in them.
+const ckpts = new Map(); // event id -> { c, ok, reason, at, stamp }
+function onCheckpoint(ev) {
+  if (!N.verify(ev) || ckpts.has(ev.id)) return;
+  let c; try { c = JSON.parse(ev.content); } catch (e) { return; }
+  const k = C.check(c); ckpts.set(ev.id, { c, ok: k.ok, reason: k.reason, at: ev.created_at, stamp: null });
+  schedule();
+}
+function renderCheckpoints() {
+  const box = $('ckpts'); if (!box) return;
+  const list = [...ckpts.values()].filter(x => x.c && Number.isSafeInteger(x.c.w)).sort((a, b) => b.c.w - a.c.w || a.at - b.at).slice(0, 40);
+  if (!list.length) { box.innerHTML = '<p class="empty">No checkpoints heard yet. An open hiu.sh app posts one about a minute after each 1,000 Solana blocks that had presses.</p>'; return; }
+  box.innerHTML = '<div class="bh"><b>Checkpoints</b><span>every 1,000 Solana blocks</span></div>' + list.map(x => {
+    const heard = x.ok ? x.c.ids.filter(id => presses.has(id)).length : 0;
+    const st = x.stamp ? (x.stamp.ok ? 'in Bitcoin block ' + x.stamp.bitcoin.filter(b => b.ok).map(b => b.height.toLocaleString()).join(', ') : x.stamp.pending && x.stamp.pending.length ? 'stamp waiting for Bitcoin' : 'stamp not checked') : x.c.ots ? 'stamped' : 'no stamp';
+    return `<div class="ck${x.ok ? '' : ' bad'}"><b>Solana ${(x.c.w * C.SPAN).toLocaleString()}</b> · ${x.ok ? `${x.c.n} press${x.c.n === 1 ? '' : 'es'}, ${heard} heard here · root ${x.c.root.slice(0, 12)}… · ${st}` : 'not valid: ' + x.reason}</div>`;
+  }).join('');
+}
 function onEvent(ev) {
+  if (ev.kind === N.CHECK_KIND) return onCheckpoint(ev);
   if (ev.kind !== N.PRESS_KIND || !N.verify(ev)) return;
   let r; try { r = JSON.parse(ev.content); } catch (e) { return; }
   const c = W.check(r), id = c.id || r.id;
@@ -32,7 +52,7 @@ function onEvent(ev) {
   schedule();
 }
 let timer = 0;
-const schedule = () => { if (!timer) timer = setTimeout(() => { timer = 0; render(); if (!$('verdict').hidden) verifyAll(); }, 150); };
+const schedule = () => { if (!timer) timer = setTimeout(() => { timer = 0; render(); renderCheckpoints(); if (!$('verdict').hidden) verifyAll(); }, 150); };
 
 function render() {
   const min = tip ? tip - WINDOW_BLOCKS + 1 : 0;
@@ -94,7 +114,15 @@ function show(id) {
 // press it says it heard before it. The points themselves stay private to the players: checking
 // them network-wide needs the zero-knowledge proofs planned for stage 2.
 let dupes = 0;
-function verifyAll() {
+async function checkCheckpoints() { // finishes and checks each checkpoint's OpenTimestamps stamp
+  await Promise.all([...ckpts.values()].filter(x => x.ok && x.c.ots && !(x.stamp && x.stamp.ok)).slice(0, 40).map(async x => {
+    if (Date.now() / 1000 - x.at > 3600) { try { x.c.ots = await C.upgradeStamp(x.c) || x.c.ots; } catch (e) {} }
+    x.stamp = await C.verifyStamp(x.c);
+  }));
+  renderCheckpoints(); verifyAll(true);
+}
+function verifyAll(noStamps) {
+  if (noStamps !== true) checkCheckpoints();
   const all = [...presses.values()], ok = all.filter(p => p.ok);
   let unresolved = 0, order = 0;
   for (const p of ok) {
@@ -109,12 +137,30 @@ function verifyAll() {
     (bads ? ` <span class="no">${bads} failed the check.</span>` : '') + (dupes ? ` <span class="no">${dupes} IDs appeared twice.</span>` : ' No ID appears twice.') + '</p>' +
     `<p>${order ? `<span class="no">${order} press${order === 1 ? '' : 'es'} cite a Solana block older than the press they heard.</span>` : 'Every link is in time order.'}` +
     (unresolved ? ` ${unresolved} link${unresolved === 1 ? '' : 's'} point to presses not heard here, usually older than this page's window.` : '') + '</p>' +
-    '<p>Not checked yet: the points themselves, which stay private and need the zero-knowledge proofs, that the block hashes are the real ones on each chain, and the Solana checkpoints every 1,000 Solana blocks and OpenTimestamps stamps, which come in a later version.</p>';
+    ckLine() +
+    '<p>Not checked yet: the points themselves, which stay private and need the zero-knowledge proofs, and that the Solana and Ethereum block hashes are the real ones on each chain.</p>';
+}
+function ckLine() {
+  const all = [...ckpts.values()], good = all.filter(x => x.ok);
+  if (!all.length) return '<p>No checkpoints heard yet.</p>';
+  // presses this page heard that fall in a checkpointed window but aren't in any checkpoint for it
+  const byW = new Map(); for (const x of good) { if (!byW.has(x.c.w)) byW.set(x.c.w, new Set()); x.c.ids.forEach(id => byW.get(x.c.w).add(id)); }
+  let missing = 0, notOk = 0, disagree = 0;
+  for (const p of presses.values()) if (p.ok && p.r.sol && byW.has(C.windowOf(p.r.sol.slot)) && !byW.get(C.windowOf(p.r.sol.slot)).has(p.id)) missing++;
+  for (const x of good) for (const id of x.c.ids) { const p = presses.get(id); if (p && (!p.ok || !p.r.sol || C.windowOf(p.r.sol.slot) !== x.c.w)) notOk++; }
+  for (const w of byW.keys()) if (new Set(good.filter(x => x.c.w === w).map(x => x.c.root)).size > 1) disagree++;
+  const inBtc = good.filter(x => x.stamp && x.stamp.ok).length, waiting = good.filter(x => x.c.ots && !(x.stamp && x.stamp.ok)).length;
+  return `<p>${good.length} of ${all.length} checkpoint${all.length === 1 ? '' : 's'} valid: each root matches its press IDs.` + (all.length - good.length ? ` <span class="no">${all.length - good.length} not valid.</span>` : '') +
+    (notOk ? ` <span class="no">${notOk} ID${notOk === 1 ? '' : 's'} in checkpoints failed the proof of work or sit in the wrong window.</span>` : '') +
+    (missing ? ` ${missing} press${missing === 1 ? '' : 'es'} heard here ${missing === 1 ? 'isn’t' : 'aren’t'} in the checkpoint for ${missing === 1 ? 'its' : 'their'} window (the app that posted it hadn’t heard ${missing === 1 ? 'it' : 'them'}).` : '') +
+    (disagree ? ` ${disagree} window${disagree === 1 ? ' has' : 's have'} checkpoints from apps that heard different presses.` : '') +
+    ` OpenTimestamps: ${inBtc} in Bitcoin, checked against the block’s Merkle root, ${waiting} waiting (it takes a few hours).</p>`;
 }
 $('verifyAll').onclick = e => { e.preventDefault(); verifyAll(); };
 if (location.hash === '#verify') setTimeout(verifyAll, 4000);
 
 const relays = N.pool(onEvent, (n, all) => { relayCount = [n, all]; render(); }, null);
-relays.subscribe(() => [{ kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - WINDOW_S - 3600, limit: 5000 }]);
-getTip(); setInterval(getTip, 60000);
+relays.subscribe(() => [{ kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - WINDOW_S - 3600, limit: 5000 },
+  { kinds: [N.CHECK_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - WINDOW_S - 3600, limit: 2000 }]);
+getTip(); setInterval(getTip, 60000); renderCheckpoints();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { relays.wake(); getTip(); } });

@@ -11,6 +11,7 @@ Web app, client side only, no build step and no outside libraries.
 - `js/update.js` checks every 5 seconds for a newer version of hiu.sh and reloads the page when there is one.
 - `js/work.js` is the proof of work: every press's ID is a SHA-256 hash, in base64url, that must start with "hiu" (about 262,000 tries, roughly a second on a current phone), plus the extra level the receiver asks for. Checking a press takes one hash.
 - `explorer.html` and `js/explorer.js` list every public press record heard on the relays over the last 150 Bitcoin blocks, check each one's proof of work, show its link to the last press its phone heard, and give a Merkle root per Bitcoin block.
+- `js/checkpoint.js` posts and checks the checkpoints: every 1,000 Solana blocks an open app posts the IDs of the presses it heard, with their Merkle root. `js/ots.js` stamps every press and checkpoint free with OpenTimestamps (standard .ots proofs) and checks the finished stamps against Bitcoin block Merkle roots.
 - `js/poem.js` and `dictionaries/` are the poem generator, copied unchanged from the phrase-to-seed project.
 - `external/` holds the outside libraries (noble, scure and paulmillr-qr), unmodified, with `SOURCES.md`, `HASHES.sha256` and `VERIFY.md` to check them.
 - `PAGE_VERSION` near the top of `index.html` is the only place the version is written.

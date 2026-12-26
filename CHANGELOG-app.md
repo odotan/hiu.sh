@@ -2,6 +2,11 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.36
+- **Checkpoints every 1,000 Solana blocks:** about a minute after each 1,000 Solana blocks (about 7 minutes) that had presses, an open hiu.sh app posts a public checkpoint: the IDs of the presses it heard in those blocks, their Merkle root, the root of the checkpoint before it, and the latest Solana block. No one is in charge: whichever app gets there first posts it, after a random wait, and only if nobody has yet. It costs nothing. Posting the root as a Solana memo too would cost about $0.0003 each and needs a funded wallet, so that part waits.
+- **Free OpenTimestamps stamps:** every press, yours and the ones you get, and every checkpoint root is stamped with OpenTimestamps, which puts it into Bitcoin within a few hours at no cost. The proofs are standard .ots files, so they can also be checked on opentimestamps.org.
+- **Verify my points** now also says how many of your presses are in a checkpoint, and how many stamps are already in Bitcoin, each checked against that Bitcoin block's Merkle root. **Verify all** on the explorer checks every checkpoint: its root matches its IDs, every ID is a valid press in that window, presses missing from it, and apps that heard different presses. The explorer lists the checkpoints at the top.
+
 ## v0.0.35
 - **Proof of work in a worker, the same speed in every browser:** the "hiu" search now runs in a Web Worker, a tight loop off the page. Before, it ran on the page in short bursts and handed control back between them, so a browser that slows page timers (some desktop browsers do, for instance when the window isn't in front or on battery saving) could stretch a one-second press to ten. The worker isn't slowed by the screen or throttled that way. Its SHA-256 is checked against the noble library's on every press.
 - **Same wait as before:** the worker does about 4 times as many tries a second, so every press now asks for 4 times as many tries (level 2), keeping the basic work at about a second on a current phone.

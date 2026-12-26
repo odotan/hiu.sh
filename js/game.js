@@ -24,6 +24,7 @@
    ethereum-rpc.publicnode.com (Ethereum) and api.mainnet-beta.solana.com (Solana). */
 import * as N from './nostr.js';
 import * as W from './work.js';
+import * as C from './checkpoint.js';
 import encodeQR from '@paulmillr/qr';
 import decodeQR from '@paulmillr/qr/decode.js';
 
@@ -203,8 +204,28 @@ function heard(ev) { // a public press record from anyone, used as "the last pre
   if (ev.kind !== N.PRESS_KIND || !N.verify(ev)) return;
   if (lookFor.has(ev.id)) foundOnRelays.add(ev.id);
   let r; try { r = JSON.parse(ev.content); } catch (e) { return; }
-  const c = W.check(r); if (c.ok) hearId(c.id, ev.created_at);
+  const c = W.check(r); if (c.ok) { hearId(c.id, ev.created_at); if (r.sol && Number.isSafeInteger(r.sol.slot)) heardSlots.set(c.id, r.sol.slot); }
 }
+// ---------- Checkpoints and OpenTimestamps (v0.0.36) ----------
+// The presses heard on the network (ID -> Solana block) and the checkpoints heard (window -> list),
+// so this app can post a checkpoint when nobody else has (js/checkpoint.js) and check yours.
+const heardSlots = new Map(), ckpts = new Map(); let newestCk = null;
+function heardCheckpoint(ev) {
+  if (ev.kind !== N.CHECK_KIND || !N.verify(ev)) return;
+  let c; try { c = JSON.parse(ev.content); } catch (e) { return; }
+  if (!C.check(c).ok) return;
+  const list = ckpts.get(c.w) || []; if (list.some(x => x.ev === ev.id)) return;
+  list.push({ ev: ev.id, c }); ckpts.set(c.w, list);
+  if (!newestCk || c.w > newestCk.w) newestCk = c;
+}
+const volunteer = C.volunteer({
+  slot: () => { const s = liveStamp(); return s && s.sol ? s.sol.slot : 0; },
+  sol: () => tips.sol,
+  pressesIn: w => [...heardSlots].filter(([, slot]) => C.windowOf(slot) === w).map(([id]) => id),
+  known: w => ckpts.has(w),
+  prev: () => newestCk ? newestCk.root : '',
+  publish: c => { const ev = N.checkpointEvent(c, Math.floor(Date.now() / 1000) + 7 * 86400); relays.publish(ev); heardCheckpoint(ev); },
+});
 const freshSol = async () => { try { await poll('sol', getSol); } catch (e) {} };
 
 async function sendHiu(g, onProgress) {
@@ -562,12 +583,14 @@ $('addGo').onclick = () => {
 function start() {
   me = window.HIUSH_KEY;
   rescore(); // totals from the press history (v0.0.34)
-  relays = N.pool(ev => ev.kind === N.PRESS_KIND ? heard(ev) : receive(ev), (n, all) => { relayCount = [n, all]; paint(); }, me.priv, onOk);
+  relays = N.pool(ev => ev.kind === N.PRESS_KIND ? heard(ev) : ev.kind === N.CHECK_KIND ? heardCheckpoint(ev) : receive(ev), (n, all) => { relayCount = [n, all]; paint(); }, me.priv, onOk);
   relays.subscribe(() => [{ kinds: [1059], '#p': [me.pub], since: Math.max(SINCE - 120, Math.floor(Date.now() / 1000) - 2 * 86400) },
-    { kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 3600, limit: 20 }, // presses heard on the network
+    { kinds: [N.PRESS_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 3600, limit: 500 }, // presses heard on the network
+    { kinds: [N.CHECK_KIND], '#t': ['hiush'], since: Math.floor(Date.now() / 1000) - 2 * 86400, limit: 1000 }, // checkpoints
     ...(lookFor.size ? [{ ids: [...lookFor] }] : [])]); // public records being looked up by Verify my points
   setupWork(); setupAlerts();
   startPolling();
+  setTimeout(() => setInterval(() => { if (!document.hidden) volunteer(); }, 10000), 20000); // after the relays have answered
   paint();
   setInterval(paint, 1000);
   setInterval(() => { if (!document.hidden) resendMoves(); }, 30000);
@@ -582,7 +605,29 @@ function start() {
 // counts twice, and that the points match the block gaps. It also looks up each press's public
 // record on the relays. Points from before the history started can't be checked.
 const lookFor = new Set(), foundOnRelays = new Set();
-function addMove(g, mv) { (g.moves || (g.moves = [])).push(mv); if (g.moves.length > 400) g.moves.splice(0, g.moves.length - 400); }
+function addMove(g, mv) {
+  (g.moves || (g.moves = [])).push(mv); if (g.moves.length > 400) g.moves.splice(0, g.moves.length - 400);
+  // Every press, yours and the ones you get, is stamped free with OpenTimestamps (v0.0.36). The
+  // proof is kept with the press and finished later by Verify, once Bitcoin has it.
+  if (mv.rec && mv.rec.id) C.stampId(mv.rec.id).then(p => { if (p) { mv.ots = p; saveGames(); } }).catch(() => {});
+}
+// Finishes the stamps that are more than an hour old and checks them against Bitcoin; gives counts.
+async function checkStamps() {
+  const out = { stamped: 0, inBitcoin: 0, pending: 0, none: 0, heights: new Set() }, jobs = [];
+  for (const g of Object.values(games)) for (const m of g.moves || []) {
+    if (!m.rec || !m.rec.id) continue;
+    if (!m.ots) { out.none++; continue; }
+    out.stamped++;
+    jobs.push((async () => {
+      if (!m.otsOk && m.stamp && Date.now() / 1000 - m.stamp.at > 3600) { try { m.ots = await C.upgradeStamp({ ots: m.ots, root: m.rec.id }) || m.ots; } catch (e) {} }
+      const v = await C.verifyId(m.ots, m.rec.id);
+      if (v.ok) { m.otsOk = true; out.inBitcoin++; v.bitcoin.filter(b => b.ok).forEach(b => out.heights.add(b.height)); } else out.pending++;
+    })());
+    if (jobs.length >= 60) break;
+  }
+  await Promise.all(jobs); saveGames();
+  return out;
+}
 // v0.0.34: scores come from the press history, so both phones get the same totals from the same
 // presses, and a wrong total can't stick. They are worked out again every time the app opens.
 function creditsOf(g) {
@@ -645,7 +690,14 @@ async function runVerify() {
   if (r.issues.length) lines.push('<p>Found:</p><ul>' + r.issues.slice(0, 8).map(x => '<li>' + x + '</li>').join('') + '</ul>');
   else if (r.presses) lines.push('<p>Nothing wrong found.</p>');
   if (perSec) lines.push(`<p class="small">This device does about ${Math.round(perSec).toLocaleString()} tries a second, so the basic work takes it about ${W.secondsFor(MIN_LVL, perSec).toFixed(1)} s on average${myLevel > MIN_LVL ? `, and the level you ask of new people about ${W.secondsFor(myLevel, perSec).toFixed(1)} s` : ''}.</p>`);
-  lines.push('<p class="small">Not checked yet: that the block hashes are the real ones on each chain, the Solana checkpoints every 1,000 Solana blocks, and OpenTimestamps stamps. Those come in a later version.</p>');
+  const mineIds = [];
+  for (const g of Object.values(games)) for (const m of g.moves || []) if (m.rec && m.rec.id) mineIds.push(m.rec.id);
+  const inCk = mineIds.filter(id => [...ckpts.values()].some(l => l.some(x => x.c.ids.includes(id)))).length;
+  lines.push(`<p>Checkpoints: ${inCk} of ${mineIds.length} press${mineIds.length === 1 ? '' : 'es'} in your games are in a checkpoint heard here (${ckpts.size} checkpoint${ckpts.size === 1 ? '' : 's'} in the last 2 days). A window’s checkpoint is posted about a minute after its 1,000 Solana blocks end.</p>`);
+  box.innerHTML = lines.join('') + '<p class="small">Checking the OpenTimestamps stamps…</p>';
+  const st = await checkStamps();
+  lines.push(`<p>OpenTimestamps: ${st.stamped} press${st.stamped === 1 ? '' : 'es'} stamped. ${st.inBitcoin} ${st.inBitcoin === 1 ? 'is' : 'are'} already in Bitcoin${st.heights.size ? ' (block' + (st.heights.size > 1 ? 's ' : ' ') + [...st.heights].sort().join(', ') + ', checked against each block’s Merkle root)' : ''}, ${st.pending} still waiting, which takes a few hours.` + (st.none ? ` ${st.none} came from before stamping started (v0.0.36) or couldn’t reach the stamp servers.` : '') + '</p>');
+  lines.push('<p class="small">Not checked yet: that the Solana and Ethereum block hashes are the real ones on each chain.</p>');
   box.innerHTML = lines.join('');
 }
 $('verifyBtn').onclick = () => { $('verifyOut').textContent = ''; $('verifySheet').hidden = false; runVerify(); };
