@@ -9,10 +9,10 @@
    exchange. It ends when 150 Bitcoin blocks pass with no response.
 
    Every phone works the points out for itself from the block stamps, the same way:
-     - still on the same Ethereum block: Solana slots between the two stamps, at most 60
-     - Ethereum moved: Solana part = 2.5 a second (one slot every 400 ms) from the send until that
-       Ethereum block ended
-       (Ethereum blocks come every 12 seconds), at most 60, plus Ethereum blocks since the stamp
+     - still on the same Ethereum block: Solana slots between the two stamps, at most 120
+     - Ethereum moved: Solana part = 5 a second (one slot every 200 ms, Solana's slot time since
+       October 9, 2026; it was 400 ms before) from the send until that Ethereum block ended
+       (Ethereum blocks come every 12 seconds), at most 120, plus Ethereum blocks since the stamp
      - Bitcoin moved: Ethereum blocks until the first new Bitcoin block (from its time),
        plus one for each Bitcoin block since the stamp, at most 150
 
@@ -32,7 +32,9 @@ const $ = id => document.getElementById(id);
 const GAMES_KEY = 'hiush.games.v1', SEEN_KEY = 'hiush.seen.v1';
 let SINCE = 0; try { SINCE = +localStorage.getItem('hiush.since') || 0; } catch (e) {} // HiUs from before the v0.0.7 fresh start are ignored
 const EXPIRY_S = 30 * 3600;          // every HiU leaves the relays after 30 hours at most
-const END_BLOCKS = 150, SOL_PER_S = 2.5, SOL_CAP = 60, ETH_S = 12, SLACK = 1, SLOT_MS = 400;
+// Solana's slot time is 200 ms since October 9, 2026 (epoch 1053, solana.com/upgrades/reduced-slot-times);
+// it was 400 ms before. v0.0.39: the count follows it, so the Solana phase gives a point per real slot.
+const END_BLOCKS = 150, SLOT_MS = 200, SOL_PER_S = 1000 / SLOT_MS, SOL_CAP = 120, ETH_S = 12, SLACK = 1;
 const grid = window.HIUSH_GRID;
 
 // ---------- block stamps ----------
@@ -103,7 +105,7 @@ function startPolling() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshTips(); });
 }
 // For the counter on your hexagon between block reads (Ofir, 2026-12-23): Solana and Ethereum keep a
-// steady pace, so they are counted by time (a slot every 400 ms, a block every 12 s) and put right
+// steady pace, so they are counted by time (a slot every 200 ms, a block every 12 s) and put right
 // whenever the real blocks are read. Bitcoin is only counted when a real block is seen.
 function liveStamp() {
   const s = stamp(); if (!s) return null;
@@ -123,12 +125,12 @@ function liveCount(g) {
 }
 // Ofir's rule: a HiU carries the latest Solana, Ethereum and Bitcoin blocks from the cache, together
 // placing it in time to under a second, and a press never waits. A chain never read is left empty.
-const nowAt = () => Math.round(Date.now()) / 1000; // to the millisecond: whole seconds lost up to 2.5 Solana points (v0.0.33)
+const nowAt = () => Math.round(Date.now()) / 1000; // to the millisecond: whole seconds lost up to 5 Solana points (v0.0.33)
 const stamp = () => (tips.sol || tips.eth || tips.btc) ? { sol: tips.sol || null, eth: tips.eth || null, btc: tips.btc || null, at: nowAt() } : null;
 
 // ---------- points ----------
 function points(a, b) { // a: the stamp when the clock started, b: the stamp now or of the response
-  // The Solana part is counted by time, one slot every 400 ms from the send (Ofir: Solana and
+  // The Solana part is counted by time, one slot every 200 ms from the send (Ofir: Solana and
   // Ethereum keep a steady pace, so time can stand in for them). Counting real slot numbers made the
   // counter race ahead when the cached slot was a few seconds old, then sit still for minutes.
   const solFor = t => Math.min(SOL_CAP, Math.max(0, Math.floor((t - a.at) * SOL_PER_S)));
@@ -234,7 +236,7 @@ async function sendHiu(g, onProgress) {
   if (ended(g)) { g.holder = null; g.anchor = null; }
   // Ofir's throttle: a reply has to cite a newer Solana block than the press it answers.
   if (g.anchor && g.anchor.sol && g.holder !== me.pub) {
-    for (let i = 0; i < 8 && !(tips.sol && tips.sol.slot > g.anchor.sol.slot); i++) { await freshSol(); if (!(tips.sol && tips.sol.slot > g.anchor.sol.slot)) await new Promise(r => setTimeout(r, 400)); }
+    for (let i = 0; i < 16 && !(tips.sol && tips.sol.slot > g.anchor.sol.slot); i++) { await freshSol(); if (!(tips.sol && tips.sol.slot > g.anchor.sol.slot)) await new Promise(r => setTimeout(r, SLOT_MS)); }
     if (!(tips.sol && tips.sol.slot > g.anchor.sol.slot)) return 'Waiting for a new Solana block. Try again in a moment.';
   }
   // A block cache older than 20 seconds (the phone just woke, say) is read again first, waiting at

@@ -2,6 +2,11 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.39
+- **Solana phase counts every real block:** Solana has made a block every 200 ms since October 9, 2026 (it was 400 ms before; solana.com/upgrades/reduced-slot-times), but hiu.sh still counted one every 400 ms, so the Solana part of each count gave half the points it should. It now counts 5 a second, up to 120 (was 60) before the next Ethereum block, so a point is still one real Solana block.
+- **Totals are worked out again:** totals come from the press history every time the app opens (v0.0.34), so the Solana part of past presses is counted again at the right speed and both phones come to the same, higher totals. Until both phones have updated, they can disagree; hiu.sh updates itself when it's open.
+- The wait for a new Solana block before a reply now checks twice as often, as blocks come twice as fast.
+
 ## v0.0.38
 - **Play from aftpeople.net too:** the hiu.sh card on aftpeople.net now shows the real game, the same code as hiu.sh, in a frame (Ofir: "I wanted to work through hiu.sh or through the aftpeople.net. Interface to it."). The first time, it shows one button. It opens a hiu.sh window that asks "Play as you on aftpeople.net too?", and only a press on Yes hands your player and games to the frame. From then on, each move also goes to your own address, sealed like any press, so both places show the same people, turn and points.
 - **The key stays on hiu.sh:** it goes from hiu.sh's window to hiu.sh's frame only, and both ends check the other's origin, its window and a one-time number. aftpeople.net, the page around the frame, can't read it. Only https://aftpeople.net may show the game. Anywhere else, the frame shows a plain "Play at hiu.sh" link.
