@@ -7,6 +7,11 @@
 <meta name="description" content="Every hiu.sh press heard on the relays over the last 150 Bitcoin blocks, with its proof of work checked.">
 <meta name="theme-color" content="#201d2b">
 <link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png">
+<script>
+  (function (t) { // the languages, before everything that shows words
+    document.write('<link rel="stylesheet" href="lang/lang.css' + t + '"><link rel="stylesheet" href="css/tongue.css' + t + '"><script src="lang/lang.js' + t + '"><\/script><script src="js/num.js' + t + '"><\/script>');
+  })('?t=' + Date.now());
+</script>
 <style>
   :root{color-scheme:dark;--panel:#201d2b;--ink:#f3eff8;--dim:#f3eff899;--ok:#7be0a1;--bad:#ff8a8a;--acc:#ffd27a}
   *{box-sizing:border-box;min-width:0}
@@ -16,7 +21,8 @@
   h1{margin:0;font-size:20px;font-weight:800;margin-inline-end:auto}
   a{color:var(--acc)}
   a.btn{font-size:14px;font-weight:600;color:var(--ink);background:#ffffff14;border:1px solid #ffffff22;border-radius:10px;min-height:36px;padding:0 12px;display:inline-flex;align-items:center;text-decoration:none}
-  #status{margin-top:4px;font-size:13px;color:var(--dim)}
+  .under{display:flex;align-items:center;gap:10px;margin-top:6px}
+  #status{flex:1;font-size:13px;color:var(--dim)}
   main{padding:8px 14px calc(30px + env(safe-area-inset-bottom));max-width:820px;margin:0 auto}
   .block{margin:14px 0 6px}
   .bh{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:14px}
@@ -37,6 +43,7 @@
   #detail.show{display:block}
   #detail code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all}
   #detail .row{margin:3px 0}
+  [dir=rtl] #detail button{float:left}
   #detail button{float:right;font:inherit;font-weight:600;color:var(--ink);background:#ffffff14;border:1px solid #ffffff22;border-radius:10px;min-height:32px;padding:0 10px}
   .empty{color:var(--dim);margin:30px 0;text-align:center}
   #verdict{margin-top:8px;font-size:13px;padding:8px 10px;border-radius:10px;background:#ffffff10}
@@ -51,12 +58,13 @@
 <body>
 <header>
   <div class="top"><h1>hiu.sh explorer</h1><a class="btn" href="#verify" id="verifyAll">Verify all</a><a class="btn" href="./">Back to the app</a></div>
-  <div id="status">Connecting to the relays…</div>
+  <div class="under"><div id="status">Connecting to the relays…</div><div id="tongue" data-lang-menu></div></div>
   <div id="verdict" hidden></div>
 </header>
 <section id="ckpts" class="block"></section>
 <main id="list"><p class="empty">Listening for presses from the last 150 Bitcoin blocks…</p></main>
 <div id="detail" role="dialog" aria-live="polite"></div>
+<script>LANG.page();</script>
 <script>
   // The libraries are unmodified files in folders named with their versions (see external/SOURCES.md).
   // The explorer's own files are always loaded fresh.

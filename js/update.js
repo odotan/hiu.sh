@@ -1,10 +1,12 @@
-/* hiu.sh auto-update (Ofir, 2026-12-23): while the app is open and in front, it checks every
+/* hiu.sh auto-update: while the app is open and in front, it checks every
    5 seconds (and whenever you come back to it) whether hiu.sh has a newer version, and if so it
    reloads itself. It reads the version straight from the live index.html, so PAGE_VERSION stays
    the only place the version is written. It waits while a pop-up is open. */
 (function () {
   var running = window.PAGE_VERSION, busy = false, found = null;
-  function inside(mark) { return window.HIUSH_MODE === 'in' ? mark + 'in' : ''; } // the game in a frame stays that way (js/doors.js)
+  // the game in a frame stays that way (js/doors.js), and a language in the address stays there
+  var lang = /[?&](lang=[\w-]+)/.exec(location.search), stay = [window.HIUSH_MODE === 'in' ? 'in' : '', lang ? lang[1] : ''].filter(Boolean);
+  function inside(mark) { return stay.length ? mark + stay.join('&') : ''; }
   // a fresh load after an update arrives as ?v=...; tidy the address bar back to plain hiu.sh
   if (/[?&]v=/.test(location.search)) history.replaceState(null, '', location.pathname + inside('?') + location.hash);
   function popupOpen() {
@@ -16,7 +18,7 @@
     if (popupOpen()) return; // try again on the next check
     if (window.HIUSH_SAVE_VIEW) window.HIUSH_SAVE_VIEW(); // keep the exact view across the reload
     var t = document.getElementById('toast');
-    if (t) { t.textContent = 'Updating to ' + found + '…'; t.classList.add('show'); }
+    if (t) { t.textContent = LANG('Updating to {version}…', { version: found }); t.classList.add('show'); }
     setTimeout(function () { location.replace(location.pathname + '?v=' + encodeURIComponent(found.slice(1)) + inside('&') + location.hash); }, 600);
   }
   function check() {

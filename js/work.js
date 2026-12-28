@@ -1,4 +1,4 @@
-/* hiu.sh proof of work, written for this project (Ofir, 2026-12-23).
+/* hiu.sh proof of work, written for this project.
    Every press does the same fixed amount of work, whatever the phone: the press's ID is a SHA-256
    hash, written in base64url, and it must start with "hiu". That is 18 bits, about 262,000 tries,
    roughly a second on a current phone (older phones take longer, newer ones less). On top of that

@@ -19,6 +19,7 @@ const $ = id => document.getElementById(id);
 const svg = $('board'), world = $('world'), defs = $('defs');
 const gSock = $('sockets'), gGlow = $('glows'), gCells = $('cells'), gDrag = $('drag');
 $('ver').textContent = window.PAGE_VERSION || '';
+svg.setAttribute('aria-label', LANG('Hex grid of people'));
 
 // ---------- geometry ----------
 function hexPath(r, cr) { // rounded pointy-top hexagon centred on 0,0
@@ -81,7 +82,7 @@ grad('spec', 'radialGradient', [[0, '#ffffffb0'], [0.5, '#ffffff30'], [1, '#ffff
 grad('ink', 'linearGradient', [[0, '#ffffffd8'], [0.55, '#ffffffa8'], [1, '#ffffff70']], V);
 grad('rim', 'linearGradient', [[0, '#ffffff80'], [0.45, '#ffffff14'], [0.75, '#00000020'], [1, '#00000090']], V);
 const clip = el('clipPath', { id: 'sockClip' }, defs); el('path', { d: PATH_IN }, clip);
-// A pressed button sits below the plate, so its light only shows inside its own hole (Ofir, 2026-12-23).
+// A pressed button sits below the plate, so its light only shows inside its own hole.
 const hole = el('clipPath', { id: 'holeClip' }, defs); el('path', { d: PATH_SOCK }, hole);
 const capClip = el('clipPath', { id: 'capClip' }, defs); el('path', { d: PATH_CAP }, capClip);
 const made = new Set();
@@ -97,7 +98,7 @@ function paint(id, h, sat) { // gradients for one light colour
 const PEOPLE_KEY = 'hiush.people.v1';
 let added = [];
 try {
-  // v0.0.7 (Ofir): start again from an empty grid with only you; people come from Add. Done once.
+  // v0.0.7: start again from an empty grid with only you; people come from Add. Done once.
   if (!localStorage.getItem('hiush.fresh.v7')) {
     ['hiush.people.v1', 'hiush.games.v1', KEY].forEach(k => localStorage.removeItem(k));
     localStorage.setItem('hiush.fresh.v7', '1');
@@ -106,7 +107,7 @@ try {
   added = JSON.parse(localStorage.getItem(PEOPLE_KEY) || '[]').filter(q => q && q.pub);
 } catch (e) {}
 const hueOf = pub => parseInt(pub.slice(0, 6), 16) % 360;
-const people = [{ id: 'me', name: 'You', h: 45, sat: 35, me: true }]
+const people = [{ id: 'me', name: LANG('You'), h: 45, sat: 35, me: true }]
   .concat(added.map(q => ({ id: 'k' + q.pub.slice(0, 16), name: q.name, pub: q.pub, h: hueOf(q.pub), sat: 100 })));
 let saved = null;
 try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
@@ -150,11 +151,18 @@ const hashOf = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.
 const emojiOf = p => p.emoji || EMOJI[hashOf(p.pub || p.id) % EMOJI.length];
 let labelMode = 'names';
 try { labelMode = localStorage.getItem('hiush.labels') === 'emoji' ? 'emoji' : 'names'; } catch (e) {}
+// The names the app gives by itself are kept as they always were, and shown in the reader's language.
+function nameOf(p) {
+  const code = /^new (\w{4})$/.exec(p.name);
+  return code ? LANG('new {code}', { code: code[1] }) : p.name === 'friend' ? LANG('friend') : p.name;
+}
+const showCount = () => { $('count').textContent = LANG('{n} on', { n: num(people.filter(q => q.on).length) }); };
 function showLabel(p) {
   if (p.note) return;
   const emo = p.demo || labelMode === 'emoji';
-  p.el.name.textContent = emo ? emojiOf(p) : p.name;
+  p.el.name.textContent = emo ? emojiOf(p) : nameOf(p);
   p.el.name.classList.toggle('emo', emo);
+  p.el.name.classList.toggle('joined', /[\u0590-\u0DFF]/.test(p.el.name.textContent)); // with room between the letters, Safari writes Hebrew and Arabic backwards here
 }
 
 function build(p) {
@@ -260,7 +268,7 @@ function setOn(p, on, quiet) {
   refresh(p);
   if (!quiet) { buzz(on ? 12 : 6); save(); }
   onPeople();
-  $('count').textContent = people.filter(q => q.on).length + ' on';
+  showCount();
 }
 function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} }
 const byId = new Map(people.map(p => [p.id, p]));
@@ -268,7 +276,7 @@ people.forEach(build);
 
 // Used by js/game.js: who is on the grid, and adding a real person by their address.
 window.HIUSH_GRID = {
-  people,
+  people, nameOf,
   setOn(p, on, quiet) { setOn(p, on, quiet); },
   popOpen, popClose, popRect,
   me: () => people.find(q => q.me),
@@ -331,7 +339,7 @@ function counterBuild(p, n) {
     const cp = el('clipPath', { id: cid }, dg); el('rect', { x: -DW / 2 + .5, y: -DH / 2, width: DW - 1, height: DH, rx: 2 }, cp);
     const win = el('g', { 'clip-path': `url(#${cid})` }, dg);
     const strip = el('g', {}, win);
-    for (let k = 0; k <= 10; k++) el('text', { class: 'odo-d', y: k * DH }, strip).textContent = String(k % 10);
+    for (let k = 0; k <= 10; k++) el('text', { class: 'odo-d', y: k * DH }, strip).textContent = num(k % 10);
     o.d.push({ strip, pos: 0, from: 0, to: 0, t0: 0 });
   }
   o.n = n; o.v = null;
@@ -339,7 +347,7 @@ function counterBuild(p, n) {
 function setCounter(p, v) {
   if (!p.el) return;
   // While the counter runs, the whole sticker moves up a little and your total points stay under the
-  // counter, so you always see them (Ofir, 2026-12-23).
+  // counter, so you always see them.
   if (v === null || v === undefined) { if (p.odo) p.odo.g.style.display = 'none'; p.el.pts.setAttribute('y', 18); p.el.label.setAttribute('transform', 'translate(0 -1) scale(1 .94)'); return; }
   p.el.pts.setAttribute('y', 33); p.el.label.setAttribute('transform', 'translate(0 -6) scale(1 .94)');
   const s = String(Math.max(0, Math.floor(v)));
@@ -370,7 +378,7 @@ function rollFrame(now) {
 // ---------- the clock sweep ----------
 // While Ethereum blocks are counted, the button fills like an app downloading on iOS: a slice grows
 // from the centre, clockwise from the top, and goes all the way round in 12 seconds (one sixth of
-// the hexagon every 2 seconds), then starts again with the next block (Ofir, 2026-12-23).
+// the hexagon every 2 seconds), then starts again with the next block.
 const sweeping = new Set(); let sweepTimer = 0;
 function sweepPath(f) {
   if (f <= 0) return '';
@@ -393,7 +401,7 @@ function setSweep(p, t0, ms) { // t0: when the current round started (ms), or nu
 function onPeople() { document.dispatchEvent(new Event('hiush:people')); }
 
 // ---------- pop-ups: the grid zooms into one hexagon ----------
-// Ofir's two zoom levels, to play with:
+// Two zoom levels, to play with:
 //   close: the hexagon's socket fills about 90% of the screen width, and the edges of the hexagons
 //          on its left and right still show.
 //   loose: the grid zooms in less; the hexagon grows to fill the width and pushes the hexagons on its
@@ -485,6 +493,7 @@ let target = null;     // socket under a dragged button
 let ghost = null;      // the copy of the button that follows the finger
 
 function hideHint() { $('hint').classList.add('gone'); }
+new ResizeObserver(() => { $('hint').style.bottom = $('tools').offsetHeight + 4 + 'px'; }).observe($('tools')); // above the buttons, however many rows they take
 svg.addEventListener('contextmenu', e => e.preventDefault());
 svg.addEventListener('pointerdown', e => {
   hideHint();
@@ -567,7 +576,7 @@ function endPointer(e, cancelled) {
   if (!f.moved && !cancelled) tapped(f);
   if (!pts.size) svg.classList.remove('panning');
 }
-// Double tap anywhere (Ofir, 2026-12-23) zooms into the hexagon at that spot; double tap it again to
+// Double tap anywhere zooms into the hexagon at that spot; double tap it again to
 // zoom back out. A tap on a person you play with waits a moment to see whether a second tap follows,
 // so a double tap never sends a HiU. Other buttons switch at once, and a double tap switches them back.
 const DOUBLE_MS = 280;
@@ -643,14 +652,14 @@ svg.addEventListener('wheel', e => {
 // ---------- header buttons ----------
 $('center').onclick = centreView;
 // ---------- names or emoji, and a demo of many buttons ----------
-$('labels').textContent = labelMode === 'emoji' ? 'Names' : 'Emoji';
+$('labels').textContent = labelMode === 'emoji' ? LANG('Names') : LANG('Emoji');
 $('labels').onclick = () => {
   labelMode = labelMode === 'emoji' ? 'names' : 'emoji';
   try { localStorage.setItem('hiush.labels', labelMode); } catch (e) {}
-  $('labels').textContent = labelMode === 'emoji' ? 'Names' : 'Emoji';
+  $('labels').textContent = labelMode === 'emoji' ? LANG('Names') : LANG('Emoji');
   people.forEach(showLabel);
 };
-// Demo (Ofir, 2026-12-23): fill the empty places for a moment with buttons showing random emoji,
+// Demo: fill the empty places for a moment with buttons showing random emoji,
 // some on and some off, to see the look. They go away after 15 seconds or on End demo, and are never saved.
 let demo = null, demoTimer = 0;
 function startDemo() {
@@ -660,8 +669,8 @@ function startDemo() {
     people.push(p); byId.set(p.id, p); place(p, r, c); build(p);
     return p;
   });
-  $('demo').textContent = 'End demo';
-  $('count').textContent = people.filter(q => q.on).length + ' on';
+  $('demo').textContent = LANG('End demo');
+  showCount();
   demoTimer = setTimeout(endDemo, 15000);
 }
 function endDemo() {
@@ -672,8 +681,8 @@ function endDemo() {
     people.splice(people.indexOf(p), 1); byId.delete(p.id);
   }
   demo = null;
-  $('demo').textContent = 'Demo';
-  $('count').textContent = people.filter(q => q.on).length + ' on';
+  $('demo').textContent = LANG('Demo');
+  showCount();
   save(); onPeople();
 }
 $('demo').onclick = () => { demo ? endDemo() : startDemo(); };
@@ -682,8 +691,8 @@ $('clear').onclick = () => { people.forEach(p => { if (p.on && !p.pub) setOn(p, 
 let resetArmed = 0;
 $('reset').onclick = e => {
   const b = e.currentTarget;
-  if (!resetArmed) { b.textContent = 'Sure?'; resetArmed = setTimeout(() => { b.textContent = 'Reset'; resetArmed = 0; }, 2500); return; }
-  clearTimeout(resetArmed); resetArmed = 0; b.textContent = 'Reset';
+  if (!resetArmed) { b.textContent = LANG('Sure?'); resetArmed = setTimeout(() => { b.textContent = LANG('Reset'); resetArmed = 0; }, 2500); return; }
+  clearTimeout(resetArmed); resetArmed = 0; b.textContent = LANG('Reset');
   initialLayout();
   people.forEach(p => { if (!p.pub) setOn(p, !!p.me, true); moveTo(p, ...centre(p.r, p.c), true); });
   if (window.HIUSH_RESET_GAMES) window.HIUSH_RESET_GAMES(); // nobody waits on anybody after a reset (scores stay)

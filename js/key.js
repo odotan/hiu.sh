@@ -57,15 +57,15 @@ function paint() {
   $('words').replaceChildren(...me.words.split(' ').map((w, i) => Object.assign(document.createElement('li'), { textContent: w, value: i + 1 })));
   $('addr').textContent = me.npub;
   $('ethAddr').textContent = me.address;
-  $('state').textContent = me.backedUp ? 'You marked this poem as written down.' : 'Not backed up yet.';
+  $('state').textContent = me.backedUp ? LANG('You marked this poem as written down.') : LANG('Not backed up yet.');
 }
 function show(id) { for (const s of ['main', 'check', 'restore']) $('k-' + s).hidden = s !== id; }
 function open() { show('main'); $('poemBox').classList.add('hidden'); $('words').hidden = true; $('sheet').hidden = false; }
 function close() { $('sheet').hidden = true; }
 async function copy(text, btn) {
   const was = btn.textContent;
-  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copied'; }
-  catch (e) { btn.textContent = 'Copy blocked here'; }
+  try { await navigator.clipboard.writeText(text); btn.textContent = LANG('Copied'); }
+  catch (e) { btn.textContent = LANG('Copy blocked here'); }
   setTimeout(() => { btn.textContent = was; }, 1600);
 }
 let checkLine = 0;
@@ -79,24 +79,24 @@ $('copyAddr').onclick = e => copy(me.npub, e.currentTarget);
 $('wrote').onclick = () => {
   const ls = lines(me.poem);
   checkLine = Math.floor(Math.random() * ls.length);
-  $('checkQ').textContent = 'What is the last word of line ' + (checkLine + 1) + ' of your poem?';
+  $('checkQ').textContent = LANG('What is the last word of line {n} of your poem?', { n: num(checkLine + 1) });
   $('checkA').value = ''; $('checkMsg').textContent = '';
   show('check'); $('checkA').focus();
 };
 $('checkGo').onclick = () => {
   const want = normalise(lines(me.poem)[checkLine]).split(' ').pop();
-  if (normalise($('checkA').value) === want) { me.backedUp = true; store(); paint(); show('main'); $('state').textContent = 'Backed up. Keep the paper somewhere safe.'; }
-  else $('checkMsg').textContent = 'That isn\'t it. Check your paper and try again.';
+  if (normalise($('checkA').value) === want) { me.backedUp = true; store(); paint(); show('main'); $('state').textContent = LANG('Backed up. Keep the paper somewhere safe.'); }
+  else $('checkMsg').textContent = LANG('That isn\'t it. Check your paper and try again.');
 };
 $('checkBack').onclick = () => show('main');
 $('useSaved').onclick = () => { $('restoreA').value = ''; $('restoreMsg').textContent = ''; $('restoreGo').dataset.sure = ''; show('restore'); };
 $('restoreBack').onclick = () => show('main');
 $('restoreGo').onclick = async () => {
   const text = $('restoreA').value.trim();
-  if (normalise(text).split(' ').length < 6) { $('restoreMsg').textContent = 'Type the whole poem, every line.'; return; }
+  if (normalise(text).split(' ').length < 6) { $('restoreMsg').textContent = LANG('Type the whole poem, every line.'); return; }
   if (!me.backedUp && !$('restoreGo').dataset.sure) {
     $('restoreGo').dataset.sure = '1';
-    $('restoreMsg').textContent = 'The poem on this device isn\'t backed up and will be replaced for good. Tap again to go ahead.';
+    $('restoreMsg').textContent = LANG('The poem on this device isn\'t backed up and will be replaced for good. Tap again to go ahead.');
     return;
   }
   await use(text.replace(/\n+/g, '  '), true);

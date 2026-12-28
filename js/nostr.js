@@ -130,7 +130,7 @@ export function pool(onEvent, onStatus, priv, onOk) {
   const conns = new Map(); let filter = null;
   // Events a relay hasn't answered OK yet, kept per relay across reconnects and sent again on every
   // new connection: a phone that slept can have a socket that looks open but is dead, and an event
-  // sent into it would otherwise be lost (Ofir, 2026-12-23: both sides stuck pressed after sleep).
+  // sent into it would otherwise be lost (both sides stuck pressed after sleep).
   const unacked = new Map(RELAYS.map(u => [u, new Map()]));
   const status = () => onStatus && onStatus([...conns.values()].filter(c => c.ws.readyState === 1).length, RELAYS.length);
   const req = () => { const f = typeof filter === 'function' ? filter() : filter; return JSON.stringify(['REQ', 'hiush', ...(Array.isArray(f) ? f : [f])]); }; // one filter or several

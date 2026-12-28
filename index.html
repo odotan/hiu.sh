@@ -25,7 +25,7 @@
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
 <script>
   // Version: PAGE_VERSION is the only place it is written.
-  window.PAGE_VERSION = 'v0.0.39';
+  window.PAGE_VERSION = 'v0.0.40';
   document.title = 'hiu.sh (' + window.PAGE_VERSION + ')';
   // The pages that may show the game in a frame, at hiu.sh/?in (js/doors.js). In any other frame ?in shows only a link.
   window.HIUSH_SITES = ['https://aftpeople.net'];
@@ -47,13 +47,16 @@
   // Every file of the app is loaded with the version in its address, so a phone never keeps running
   // an old saved copy after an update.
   window.PAGE_Q = '?v=' + window.PAGE_VERSION.slice(1);
-  document.write('<link rel="stylesheet" href="css/hex.css' + PAGE_Q + '">');
+  // lang/ holds the site's languages. It comes before everything that shows words.
+  document.write('<link rel="stylesheet" href="lang/lang.css' + PAGE_Q + '"><link rel="stylesheet" href="css/hex.css' + PAGE_Q + '"><link rel="stylesheet" href="css/tongue.css' + PAGE_Q + '">' +
+    '<script src="lang/lang.js' + PAGE_Q + '"><\/script><script src="js/num.js' + PAGE_Q + '"><\/script>');
 </script>
 </head>
 <body>
 <header id="bar">
-  <h1>hiu.sh <small id="ver"></small></h1>
-  <span id="count">0 on</span>
+  <h1 translate="no">hiu.sh <small id="ver"></small></h1>
+  <div id="tongue" data-lang-menu></div>
+  <span id="count" translate="no">0 on</span>
   <button id="backup" type="button">Back up</button>
 </header>
 <nav id="tools">
@@ -96,28 +99,28 @@
     <div id="k-main">
       <h2 id="k-title">Your key poem</h2>
       <p>This poem is your hiu.sh key. It was made on this device and is kept only in this browser. Write it on paper and keep it somewhere safe: anyone who has it can use your key, and if this browser's data is cleared, the paper is the only way back.</p>
-      <div id="poemBox" class="hidden"><div id="poem"></div><button id="reveal" type="button">Show poem</button></div>
+      <div id="poemBox" class="hidden"><div id="poem" translate="no" lang="en" dir="ltr"></div><button id="reveal" type="button">Show poem</button></div>
       <div class="row"><button id="copyPoem" type="button">Copy poem</button><button id="showWords" type="button">12 words</button></div>
-      <ol id="words" hidden></ol>
+      <ol id="words" translate="no" lang="en" dir="ltr" hidden></ol>
       <h3>Your hiu.sh address</h3>
       <p class="small">Share this so people can add you and play. It is safe to share.</p>
-      <code id="addr">…</code>
+      <code id="addr" translate="no" dir="ltr">…</code>
       <div class="row"><button id="copyAddr" type="button">Copy address</button><button id="showQr" type="button">Show my code</button></div>
-      <p class="small">Ethereum address from the same words: <span id="ethAddr"></span></p>
+      <p class="small">Ethereum address from the same words: <span id="ethAddr" translate="no" dir="ltr"></span></p>
       <p id="state" class="small"></p>
       <div class="row"><button id="wrote" class="main" type="button">I wrote it down</button><button id="useSaved" type="button">Use a poem I saved</button></div>
     </div>
     <div id="k-check" hidden>
       <h2>Quick check</h2>
       <p id="checkQ"></p>
-      <input id="checkA" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Last word of the line">
+      <input id="checkA" type="text" lang="en" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Last word of the line">
       <p id="checkMsg" class="small"></p>
       <div class="row"><button id="checkGo" class="main" type="button">Check</button><button id="checkBack" type="button">Back</button></div>
     </div>
     <div id="k-restore" hidden>
       <h2>Use a poem you saved</h2>
       <p>Type your poem as you wrote it. Capitals, line breaks and extra spaces don't matter.</p>
-      <textarea id="restoreA" rows="6" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Your poem"></textarea>
+      <textarea id="restoreA" rows="6" lang="en" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Your poem"></textarea>
       <p id="restoreMsg" class="small"></p>
       <div class="row"><button id="restoreGo" class="main" type="button">Use this poem</button><button id="restoreBack" type="button">Back</button></div>
     </div>
@@ -159,12 +162,13 @@
       <input id="scanFile" type="file" accept="image/*" capture="environment" hidden>
     </div>
     <p class="small">Or paste their address. They find it under Back up.</p>
-    <input id="addA" type="text" placeholder="npub1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Their hiu.sh address">
+    <input id="addA" type="text" dir="ltr" placeholder="npub1…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Their hiu.sh address">
     <input id="addName" type="text" placeholder="Name on the hexagon" maxlength="12" autocomplete="off" aria-label="Name on the hexagon">
     <p id="addMsg" class="small"></p>
     <div class="row"><button id="addGo" class="main" type="button">Add</button></div>
   </section>
 </div>
+<script>LANG.page();</script>
 <script>
   (function () {
     var q = window.PAGE_Q, w = function (h) { document.write(h); };

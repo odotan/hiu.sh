@@ -1,0 +1,8 @@
+/* The language menu on hiu.sh's dark panel (lang/lang.css is the menu itself): the globe, and beside it the language's name where there's room. */
+#tongue{flex:none;--lang-ink:var(--ink);--lang-paper:#ffffff14;--lang-line:#ffffff22;--lang-height:40px;--lang-round:10px}
+#tongue .lang select{border-width:1px;font-size:16px;font-weight:600;padding-block:0;padding-inline:38px 28px}
+#tongue .lang svg{inset-inline-start:10px}
+#tongue .lang::after{inset-inline-end:13px;width:7px;height:7px;border-width:0 2px 2px 0}
+#tongue .lang select:focus-visible{outline:2px solid #ffd27a;outline-offset:2px}
+@media(max-width:519px){#tongue .lang select{width:62px;padding:0;color:transparent}
+html:not([lang=en]):has(#popMode:not([hidden])) #count{visibility:hidden}} /* longer words leave the zoom button no room beside it */

@@ -425,7 +425,7 @@ window.HIUSH_POEM = function (wordlist) {
     // and a poem needs a few more lines than a sentence. The normaliser turns any run of spaces or line
     // breaks into one space, so the poem gives the same seed however its gaps are typed.
     function poemAdjectives(state) {
-      // v1.0.81 (app): one, two, three or four adjectives, with chances 20%, 30%, 30%, 20% (Ofir).
+      // v1.0.81 (app): one, two, three or four adjectives, with chances 20%, 30%, 30%, 20%.
       // One is a feeling or a colour; more is that many minus one feelings, then a colour.
       const n = pickWeighted([1, 2, 3, 4], [20, 30, 30, 20], state);
       const words = [];

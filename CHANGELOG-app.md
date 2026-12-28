@@ -2,13 +2,21 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.40
+- **hiu.sh in eleven languages:** the game and the explorer open in the language of the visitor's browser: English, Spanish, Portuguese, French, German, Russian, Hebrew, Arabic, Hindi, Chinese or Japanese. The globe at the top changes it, and the pick is kept in that browser. Hebrew and Arabic run from right to left.
+- **What stays as it is:** the key poem and its 12 words are in English on every page, because they are the key. Addresses, codes and everything that is signed or sent are the same in every language, so people can play with each other whatever they read.
+- **The frame and its window** take the language from the page around them: `hiu.sh/?in&lang=es`.
+- The languages are the same shared part as on aftpeople.net: `lang/lang.js` and one list of sentences for each language. `node tools/lang.mjs` checks that none is missing. A sentence that isn't in a list shows in English.
+- The line that says how to play stands above the buttons now. On a phone it lay across them and was cut off at both sides.
+- Names written in Hebrew, Arabic or Hindi no longer get their letters pulled apart on a hexagon, which turned Hebrew around in Safari.
+
 ## v0.0.39
 - **Solana phase counts every real block:** Solana has made a block every 200 ms since October 9, 2026 (it was 400 ms before; solana.com/upgrades/reduced-slot-times), but hiu.sh still counted one every 400 ms, so the Solana part of each count gave half the points it should. It now counts 5 a second, up to 120 (was 60) before the next Ethereum block, so a point is still one real Solana block.
 - **Totals are worked out again:** totals come from the press history every time the app opens (v0.0.34), so the Solana part of past presses is counted again at the right speed and both phones come to the same, higher totals. Until both phones have updated, they can disagree; hiu.sh updates itself when it's open.
 - The wait for a new Solana block before a reply now checks twice as often, as blocks come twice as fast.
 
 ## v0.0.38
-- **Play from aftpeople.net too:** the hiu.sh card on aftpeople.net now shows the real game, the same code as hiu.sh, in a frame (Ofir: "I wanted to work through hiu.sh or through the aftpeople.net. Interface to it."). The first time, it shows one button. It opens a hiu.sh window that asks "Play as you on aftpeople.net too?", and only a press on Yes hands your player and games to the frame. From then on, each move also goes to your own address, sealed like any press, so both places show the same people, turn and points.
+- **Play from aftpeople.net too:** the hiu.sh card on aftpeople.net now shows the real game, the same code as hiu.sh, in a frame. The first time, it shows one button. It opens a hiu.sh window that asks "Play as you on aftpeople.net too?", and only a press on Yes hands your player and games to the frame. From then on, each move also goes to your own address, sealed like any press, so both places show the same people, turn and points.
 - **The key stays on hiu.sh:** it goes from hiu.sh's window to hiu.sh's frame only, and both ends check the other's origin, its window and a one-time number. aftpeople.net, the page around the frame, can't read it. Only https://aftpeople.net may show the game. Anywhere else, the frame shows a plain "Play at hiu.sh" link.
 - **Tightened in review before release:** an empty referrer no longer counts as aftpeople.net in browsers that don't name the page around a frame (Firefox), so another page can't pass as aftpeople.net. The asking window gets a new name each time, so a window another page named can't be reused. It also refuses to work inside any frame.
 - Limits, from the browsers: each browser needs the button once. Safari forgets a frame's storage when it quits, so on an iPhone the button can come back; pressing it again restores everything.

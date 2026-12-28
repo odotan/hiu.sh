@@ -1,4 +1,4 @@
-/* hiu.sh explorer, written for this project (Ofir, 2026-12-23).
+/* hiu.sh explorer, written for this project.
    Lists every public press record heard on the relays over the last 150 Bitcoin blocks (about
    25 hours), grouped by the Bitcoin block each one cites, newest first. Every record's proof of work
    is checked here, in the browser: its ID must be the hash of its contents and start with "hiu",
@@ -20,7 +20,8 @@ async function getTip() {
   }
 }
 const short = id => id.slice(0, 10) + '…';
-const timeOf = s => new Date(s * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const rootOf = start => LANG('root {start}', { start: start + '…' });
+const timeOf = s => new Date(s * 1000).toLocaleTimeString(LANG.now === 'en' ? [] : LANG.local, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
 // Checkpoints (v0.0.36): every 1,000 Solana blocks an open app posts the presses it heard in them.
 const ckpts = new Map(); // event id -> { c, ok, reason, at, stamp }
@@ -33,11 +34,11 @@ function onCheckpoint(ev) {
 function renderCheckpoints() {
   const box = $('ckpts'); if (!box) return;
   const list = [...ckpts.values()].filter(x => x.c && Number.isSafeInteger(x.c.w)).sort((a, b) => b.c.w - a.c.w || a.at - b.at).slice(0, 40);
-  if (!list.length) { box.innerHTML = '<p class="empty">No checkpoints heard yet. An open hiu.sh app posts one about a minute after each 1,000 Solana blocks that had presses.</p>'; return; }
-  box.innerHTML = '<div class="bh"><b>Checkpoints</b><span>every 1,000 Solana blocks</span></div>' + list.map(x => {
+  if (!list.length) { box.innerHTML = '<p class="empty">' + LANG('No checkpoints heard yet. An open hiu.sh app posts one about a minute after each 1,000 Solana blocks that had presses.') + '</p>'; return; }
+  box.innerHTML = '<div class="bh"><b>' + LANG('Checkpoints') + '</b><span>' + LANG('every 1,000 Solana blocks') + '</span></div>' + list.map(x => {
     const heard = x.ok ? x.c.ids.filter(id => presses.has(id)).length : 0;
-    const st = x.stamp ? (x.stamp.ok ? 'in Bitcoin block ' + x.stamp.bitcoin.filter(b => b.ok).map(b => b.height.toLocaleString()).join(', ') : x.stamp.pending && x.stamp.pending.length ? 'stamp waiting for Bitcoin' : 'stamp not checked') : x.c.ots ? 'stamped' : 'no stamp';
-    return `<div class="ck${x.ok ? '' : ' bad'}"><b>Solana ${(x.c.w * C.SPAN).toLocaleString()}</b> · ${x.ok ? `${x.c.n} press${x.c.n === 1 ? '' : 'es'}, ${heard} heard here · root ${x.c.root.slice(0, 12)}… · ${st}` : 'not valid: ' + x.reason}</div>`;
+    const st = x.stamp ? (x.stamp.ok ? LANG('in Bitcoin block {n}', { n: x.stamp.bitcoin.filter(b => b.ok).map(b => LANG.number(b.height)).join(', ') }) : x.stamp.pending && x.stamp.pending.length ? LANG('stamp waiting for Bitcoin') : LANG('stamp not checked')) : x.c.ots ? LANG('stamped') : LANG('no stamp');
+    return `<div class="ck${x.ok ? '' : ' bad'}"><b>Solana ${LANG.number(x.c.w * C.SPAN)}</b> · ${x.ok ? LANG(x.c.n === 1 ? '{n} press, {heard} heard here' : '{n} presses, {heard} heard here', { n: num(x.c.n), heard: num(heard) }) + ' · ' + rootOf(x.c.root.slice(0, 12)) + ' · ' + st : LANG('not valid: {why}', { why: LANG(x.reason) })}</div>`;
   }).join('');
 }
 function onEvent(ev) {
@@ -64,24 +65,25 @@ function render() {
     groups.get(h).push(p);
   }
   const ok = [...presses.values()].filter(p => p.ok).length;
-  $('status').textContent = `Relays ${relayCount[0]} of ${relayCount[1]} · ${ok} press${ok === 1 ? '' : 'es'} checked` +
-    (bad ? ` · ${bad} failed the check` : '') + (tip ? ` · Bitcoin block ${tip.toLocaleString()}` : '');
+  $('status').textContent = LANG('Relays {n} of {all}', { n: num(relayCount[0]), all: num(relayCount[1]) }) + ' · ' + LANG(ok === 1 ? '{n} press checked' : '{n} presses checked', { n: num(ok) }) +
+    (bad ? ' · ' + LANG('{n} failed the check', { n: num(bad) }) : '') + (tip ? ' · ' + LANG('Bitcoin block {n}', { n: LANG.number(tip) }) : '');
   const list = $('list');
-  if (!groups.size) { list.innerHTML = '<p class="empty">No presses heard yet in the last 150 Bitcoin blocks. Presses from hiu.sh v0.0.26 on appear here as they happen.</p>'; return; }
+  if (!groups.size) { list.innerHTML = '<p class="empty">' + LANG('No presses heard yet in the last 150 Bitcoin blocks. Presses from hiu.sh v0.0.26 on appear here as they happen.') + '</p>'; return; }
   list.textContent = '';
   for (const h of [...groups.keys()].sort((a, b) => b - a)) {
     const ps = groups.get(h).sort((a, b) => b.at - a.at || (a.id < b.id ? -1 : 1));
     const sec = document.createElement('section'); sec.className = 'block';
     const head = document.createElement('div'); head.className = 'bh';
     const okIds = ps.filter(p => p.ok).map(p => p.id);
-    head.innerHTML = `<b>${h >= 0 ? 'Bitcoin block ' + h.toLocaleString() : 'No Bitcoin block yet'}</b><span>${ps.length} press${ps.length === 1 ? '' : 'es'}</span>` +
-      (okIds.length ? `<span class="root" title="Merkle root of the press IDs in this block">root ${W.merkleRoot(okIds).slice(0, 16)}…</span>` : '');
+    head.innerHTML = `<b>${h >= 0 ? LANG('Bitcoin block {n}', { n: LANG.number(h) }) : LANG('No Bitcoin block yet')}</b><span>${LANG(ps.length === 1 ? '{n} press' : '{n} presses', { n: num(ps.length) })}</span>` +
+      (okIds.length ? `<span class="root">${rootOf(W.merkleRoot(okIds).slice(0, 16))}</span>` : '');
+    if (okIds.length) head.lastChild.title = LANG('Merkle root of the press IDs in this block');
     sec.appendChild(head);
     const stream = document.createElement('div'); stream.className = 'stream';
     for (const p of ps) {
       const el = document.createElement('div'); el.className = 'press' + (p.ok ? '' : ' bad') + (p.fresh ? ' new' : ''); p.fresh = false;
       el.dataset.id = p.id;
-      el.innerHTML = `<div class="id"><span class="px">${p.id.slice(0, 3)}</span>${p.id.slice(3, 10)}…</div><div class="meta">${timeOf(p.at)}${(+p.r.lvl || 0) ? ' · level ' + p.r.lvl : ''}</div>`;
+      el.innerHTML = `<div class="id" translate="no" dir="ltr"><span class="px">${p.id.slice(0, 3)}</span>${p.id.slice(3, 10)}…</div><div class="meta">${timeOf(p.at)}${(+p.r.lvl || 0) ? ' · ' + LANG('level {n}', { n: num(+p.r.lvl) }) : ''}</div>`;
       el.onclick = () => show(p.id);
       p.el = el; stream.appendChild(el);
     }
@@ -95,14 +97,18 @@ function show(id) {
   document.querySelectorAll('.press.hl').forEach(e => e.classList.remove('hl'));
   if (p.el) p.el.classList.add('hl');
   const r = p.r, d = $('detail');
-  const prev = r.prev ? (presses.has(r.prev) ? `<a href="#" data-go="${r.prev}"><code>${short(r.prev)}</code></a>` : `<code>${short(r.prev)}</code> (not heard here)`) : 'none';
-  const linked = [...presses.values()].filter(q => q.r.prev === id).map(q => `<a href="#" data-go="${q.id}"><code>${short(q.id)}</code></a>`).join(', ') || 'none yet';
-  d.innerHTML = `<button type="button" id="close">Close</button>
-    <div class="row"><code>${p.id}</code></div>
-    <div class="row">${p.ok ? 'Proof of work checked: the ID is the hash of this record and starts with hiu' + ((+r.lvl || 0) ? ', with level ' + r.lvl + ' work' : '') + (p.mem ? ', and its 4 MB memory step holds' : ', from before the memory step (v0.0.37)') + '.' : 'Failed the check: ' + p.reason + '.'}</div>
-    <div class="row">Heard ${timeOf(p.at)} · Solana ${r.sol ? r.sol.slot.toLocaleString() : '-'} · Ethereum ${r.eth ? r.eth.n.toLocaleString() : '-'} · Bitcoin ${r.btc ? r.btc.h.toLocaleString() : '-'}</div>
-    <div class="row">Last press its phone heard: ${prev}</div>
-    <div class="row">Presses that heard this one: ${linked}</div>`;
+  const code = id => `<code translate="no" dir="ltr">${short(id)}</code>`, go = id => `<a href="#" data-go="${id}">${code(id)}</a>`;
+  const linked = [...presses.values()].filter(q => q.r.prev === id).map(q => go(q.id)).join(', ');
+  const level = +r.lvl || 0, n = { n: num(level) };
+  const held = p.mem
+    ? LANG(level ? 'Proof of work checked: the ID is the hash of this record and starts with hiu, with level {n} work, and its 4 MB memory step holds.' : 'Proof of work checked: the ID is the hash of this record and starts with hiu, and its 4 MB memory step holds.', n)
+    : LANG(level ? 'Proof of work checked: the ID is the hash of this record and starts with hiu, with level {n} work, from before the memory step (v0.0.37).' : 'Proof of work checked: the ID is the hash of this record and starts with hiu, from before the memory step (v0.0.37).', n);
+  d.innerHTML = `<button type="button" id="close">${LANG('Close')}</button>
+    <div class="row"><code translate="no" dir="ltr">${p.id}</code></div>
+    <div class="row">${p.ok ? held : LANG('Failed the check: {why}.', { why: LANG(p.reason) })}</div>
+    <div class="row">${LANG('Heard {time}', { time: timeOf(p.at) })} · Solana ${r.sol ? LANG.number(r.sol.slot) : '-'} · Ethereum ${r.eth ? LANG.number(r.eth.n) : '-'} · Bitcoin ${r.btc ? LANG.number(r.btc.h) : '-'}</div>
+    <div class="row">${!r.prev ? LANG('Last press its phone heard: none') : presses.has(r.prev) ? LANG('Last press its phone heard: {press}', { press: go(r.prev) }) : LANG('Last press its phone heard: {press} (not heard here)', { press: code(r.prev) })}</div>
+    <div class="row">${linked ? LANG('Presses that heard this one: {presses}', { presses: linked }) : LANG('Presses that heard this one: none yet')}</div>`;
   d.classList.add('show');
   $('close').onclick = () => { d.classList.remove('show'); document.querySelectorAll('.press.hl').forEach(e => e.classList.remove('hl')); };
   d.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); const q = presses.get(a.dataset.go); if (q && q.el) q.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); show(a.dataset.go); });
@@ -121,6 +127,7 @@ async function checkCheckpoints() { // finishes and checks each checkpoint's Ope
   }));
   renderCheckpoints(); verifyAll(true);
 }
+const no = text => `<span class="no">${text}</span>`;
 function verifyAll(noStamps) {
   if (noStamps !== true) checkCheckpoints();
   const all = [...presses.values()], ok = all.filter(p => p.ok);
@@ -133,16 +140,16 @@ function verifyAll(noStamps) {
   }
   const bads = all.length - ok.length, v = $('verdict');
   v.hidden = false;
-  v.innerHTML = `<p>${ok.length ? `<b>${ok.length} of ${all.length} presses passed.</b>` : 'No presses to check yet.'} Each passing one has valid "hiu" proof of work.` +
-    (bads ? ` <span class="no">${bads} failed the check.</span>` : '') + (dupes ? ` <span class="no">${dupes} IDs appeared twice.</span>` : ' No ID appears twice.') + '</p>' +
-    `<p>${order ? `<span class="no">${order} press${order === 1 ? '' : 'es'} cite a Solana block older than the press they heard.</span>` : 'Every link is in time order.'}` +
-    (unresolved ? ` ${unresolved} link${unresolved === 1 ? '' : 's'} point to presses not heard here, usually older than this page's window.` : '') + '</p>' +
+  v.innerHTML = '<p>' + (ok.length ? '<b>' + LANG('{n} of {all} presses passed.', { n: num(ok.length), all: num(all.length) }) + '</b>' : LANG('No presses to check yet.')) + ' ' + LANG('Each passing one has valid "hiu" proof of work.') +
+    (bads ? ' ' + no(LANG('{n} failed the check.', { n: num(bads) })) : '') + ' ' + (dupes ? no(LANG('{n} IDs appeared twice.', { n: num(dupes) })) : LANG('No ID appears twice.')) + '</p><p>' +
+    (order ? no(LANG(order === 1 ? '{n} press cite a Solana block older than the press they heard.' : '{n} presses cite a Solana block older than the press they heard.', { n: num(order) })) : LANG('Every link is in time order.')) +
+    (unresolved ? ' ' + LANG(unresolved === 1 ? '{n} link point to presses not heard here, usually older than this page\'s window.' : '{n} links point to presses not heard here, usually older than this page\'s window.', { n: num(unresolved) }) : '') + '</p>' +
     ckLine() +
-    '<p>Not checked yet: the points themselves, which stay private and need the zero-knowledge proofs, and that the Solana and Ethereum block hashes are the real ones on each chain.</p>';
+    '<p>' + LANG('Not checked yet: the points themselves, which stay private and need the zero-knowledge proofs, and that the Solana and Ethereum block hashes are the real ones on each chain.') + '</p>';
 }
 function ckLine() {
   const all = [...ckpts.values()], good = all.filter(x => x.ok);
-  if (!all.length) return '<p>No checkpoints heard yet.</p>';
+  if (!all.length) return '<p>' + LANG('No checkpoints heard yet.') + '</p>';
   // presses this page heard that fall in a checkpointed window but aren't in any checkpoint for it
   const byW = new Map(); for (const x of good) { if (!byW.has(x.c.w)) byW.set(x.c.w, new Set()); x.c.ids.forEach(id => byW.get(x.c.w).add(id)); }
   let missing = 0, notOk = 0, disagree = 0;
@@ -150,11 +157,12 @@ function ckLine() {
   for (const x of good) for (const id of x.c.ids) { const p = presses.get(id); if (p && (!p.ok || !p.r.sol || C.windowOf(p.r.sol.slot) !== x.c.w)) notOk++; }
   for (const w of byW.keys()) if (new Set(good.filter(x => x.c.w === w).map(x => x.c.root)).size > 1) disagree++;
   const inBtc = good.filter(x => x.stamp && x.stamp.ok).length, waiting = good.filter(x => x.c.ots && !(x.stamp && x.stamp.ok)).length;
-  return `<p>${good.length} of ${all.length} checkpoint${all.length === 1 ? '' : 's'} valid: each root matches its press IDs.` + (all.length - good.length ? ` <span class="no">${all.length - good.length} not valid.</span>` : '') +
-    (notOk ? ` <span class="no">${notOk} ID${notOk === 1 ? '' : 's'} in checkpoints failed the proof of work or sit in the wrong window.</span>` : '') +
-    (missing ? ` ${missing} press${missing === 1 ? '' : 'es'} heard here ${missing === 1 ? 'isn’t' : 'aren’t'} in the checkpoint for ${missing === 1 ? 'its' : 'their'} window (the app that posted it hadn’t heard ${missing === 1 ? 'it' : 'them'}).` : '') +
-    (disagree ? ` ${disagree} window${disagree === 1 ? ' has' : 's have'} checkpoints from apps that heard different presses.` : '') +
-    ` OpenTimestamps: ${inBtc} in Bitcoin, checked against the block’s Merkle root, ${waiting} waiting (it takes a few hours).</p>`;
+  return '<p>' + LANG(all.length === 1 ? '{n} of {all} checkpoint valid: each root matches its press IDs.' : '{n} of {all} checkpoints valid: each root matches its press IDs.', { n: num(good.length), all: num(all.length) }) +
+    (all.length - good.length ? ' ' + no(LANG('{n} not valid.', { n: num(all.length - good.length) })) : '') +
+    (notOk ? ' ' + no(LANG(notOk === 1 ? '{n} ID in checkpoints failed the proof of work or sit in the wrong window.' : '{n} IDs in checkpoints failed the proof of work or sit in the wrong window.', { n: num(notOk) })) : '') +
+    (missing ? ' ' + LANG(missing === 1 ? '{n} press heard here isn’t in the checkpoint for its window (the app that posted it hadn’t heard it).' : '{n} presses heard here aren’t in the checkpoint for their window (the app that posted it hadn’t heard them).', { n: num(missing) }) : '') +
+    (disagree ? ' ' + LANG(disagree === 1 ? '{n} window has checkpoints from apps that heard different presses.' : '{n} windows have checkpoints from apps that heard different presses.', { n: num(disagree) }) : '') +
+    ' ' + LANG('OpenTimestamps: {n} in Bitcoin, checked against the block’s Merkle root, {waiting} waiting (it takes a few hours).', { n: num(inBtc), waiting: num(waiting) }) + '</p>';
 }
 $('verifyAll').onclick = e => { e.preventDefault(); verifyAll(); };
 if (location.hash === '#verify') setTimeout(verifyAll, 4000);

@@ -1,5 +1,5 @@
 /* hiu.sh checkpoints, written for this project (v0.0.36). Used by both the app and the explorer.
-   Ofir's design (2026-12-23): every 1,000 Solana blocks (about 7 minutes) anyone running hiu.sh
+   Every 1,000 Solana blocks (about 7 minutes) anyone running hiu.sh
    can post a checkpoint of the presses heard in those blocks, and everything is stamped free with
    OpenTimestamps. No one is in charge and nothing costs money: whichever open app gets there first
    posts it, after a random wait so they don't all post at once, and only if nobody has yet.
