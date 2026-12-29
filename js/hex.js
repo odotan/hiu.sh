@@ -276,6 +276,7 @@ people.forEach(build);
 
 // Used by js/game.js: who is on the grid, and adding a real person by their address.
 window.HIUSH_GRID = {
+  carrying: () => !!drag,
   people, nameOf,
   setOn(p, on, quiet) { setOn(p, on, quiet); },
   popOpen, popClose, popRect,

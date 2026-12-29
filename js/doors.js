@@ -8,7 +8,7 @@
    The key goes from hiu.sh's window straight to hiu.sh's frame, with postMessage. Both ends name
    hiu.sh's own origin, so the page around the frame can't read it. It is never in an address, in a
    log or in a message to any other page. The page around the frame is only told which of the two
-   screens is showing ("door" or "play").
+   screens is showing ("door" or "play"), and yes or no: would a refresh lose something here now?
 
    From then on both places are the same player. js/game.js sends each move to the player's own
    address too, sealed like every other one, so the other place has it (see "two doors" there).
@@ -27,6 +27,11 @@
     var player = false; try { player = !!localStorage.getItem('hiush.key.v1'); } catch (e) {}
     var tell = function () { parent.postMessage({ hiush: player ? 'play' : 'door' }, SITE); };
     tell(); addEventListener('load', tell);
+    var win = null, held = null, tellHolds = function () {
+      var h = !!(win && !win.closed) || !!(window.HIUSH_HOLDS && HIUSH_HOLDS());
+      if (h !== held) { held = h; parent.postMessage({ holds: h }, SITE); }
+    };
+    addEventListener('load', function () { tellHolds(); setInterval(tellHolds, 200); });
     if (player) {
       var sure = 0, leave = $('leave');
       leave.hidden = false;
@@ -37,7 +42,7 @@
       };
       return;
     }
-    var box = $('doorIn'), win = null, ask = '';
+    var box = $('doorIn'), ask = '';
     box.hidden = false;
     $('doorOpen').onclick = function () {
       ask = Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return b.toString(16).padStart(2, '0'); }).join('');

@@ -2,6 +2,11 @@
 
 The version is written in one place only: `PAGE_VERSION` near the top of `index.html`.
 
+## v0.0.41
+- **aftpeople.net knows when not to refresh:** when aftpeople.net has a new version it counts down and refreshes. The game in its hiu.sh tab now tells it whether a refresh would lose something: a pop-up is open, a press is still being made, a hexagon is being moved, or the hiu.sh window is waiting for an answer. The countdown waits then, and otherwise goes on, where before it waited after any tap in the game.
+- **Only yes or no:** the page around the game hears `{ holds: true }` or `{ holds: false }` and nothing about what it is, who plays or the key. It is sent only to a site that may show the game.
+- **hiu.sh's own updates** go by the same rule, so an update no longer cuts off a press that is still being made or a hexagon being moved.
+
 ## v0.0.40
 - **hiu.sh in eleven languages:** the game and the explorer open in the language of the visitor's browser: English, Spanish, Portuguese, French, German, Russian, Hebrew, Arabic, Hindi, Chinese or Japanese. The globe at the top changes it, and the pick is kept in that browser. Hebrew and Arabic run from right to left.
 - **What stays as it is:** the key poem and its 12 words are in English on every page, because they are the key. Addresses, codes and everything that is signed or sent are the same in every language, so people can play with each other whatever they read.

@@ -232,7 +232,10 @@ const volunteer = C.volunteer({
 });
 const freshSol = async () => { try { await poll('sol', getSol); } catch (e) {} };
 
-async function sendHiu(g, onProgress) {
+let pressing = 0; // presses still being made: a refresh now would lose them
+window.HIUSH_PRESSING = () => pressing > 0;
+async function sendHiu(g, onProgress) { pressing++; try { return await makeHiu(g, onProgress); } finally { pressing--; } }
+async function makeHiu(g, onProgress) {
   if (ended(g)) { g.holder = null; g.anchor = null; }
   // The throttle: a reply has to cite a newer Solana block than the press it answers.
   if (g.anchor && g.anchor.sol && g.holder !== me.pub) {
